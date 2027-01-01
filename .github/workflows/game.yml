@@ -66,15 +66,13 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
-  # 1. Native builds – Linux x64, Linux arm64, macOS arm64
+  # 1. Linux x64 and arm64
   # ---------------------------------------------------------------------------
   build-native:
     name: Build ${{ matrix.os }} (${{ matrix.arch }})
     needs: version
     if: needs.version.outputs.exists == 'false' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
-    # A macOS failure must not hold back the release of the other builds.
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     timeout-minutes: 20
     defaults:
       run:
@@ -87,21 +85,16 @@ jobs:
             arch: x64
           - os: ubuntu-22.04-arm
             arch: arm64
-          - os: macos-latest
-            arch: arm64
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install dependencies (Linux)
-        if: startsWith(matrix.os, 'ubuntu')
+      - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y ccache libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev libsdl2-mixer-dev
 
-      - name: Prepare CCACHE dir (Linux)
-        if: startsWith(matrix.os, 'ubuntu')
+      - name: Prepare CCACHE dir
         run: mkdir -p /home/runner/.ccache
 
-      - name: Cache CCACHE (Linux)
-        if: startsWith(matrix.os, 'ubuntu')
+      - name: Cache CCACHE
         uses: actions/cache@v3
         with:
           path: /home/runner/.ccache
@@ -109,54 +102,22 @@ jobs:
           restore-keys: |
             linux-${{ matrix.arch }}-${{ inputs.dir }}-ccache-
 
-      - name: Add Homebrew bin to PATH
-        if: startsWith(matrix.os, 'macos')
-        run: echo "/opt/homebrew/bin" >> $GITHUB_PATH
-
-      - name: Install dependencies (macOS)
-        if: startsWith(matrix.os, 'macos')
-        run: brew install ccache sdl2 sdl2_ttf sdl2_image sdl2_mixer
-
-      - name: Prepare CCACHE dir (macOS)
-        if: startsWith(matrix.os, 'macos')
-        run: mkdir -p /Users/runner/.ccache
-
-      - name: Cache CCACHE (macOS)
-        if: startsWith(matrix.os, 'macos')
-        uses: actions/cache@v3
-        with:
-          path: /Users/runner/.ccache
-          key: macos-${{ inputs.dir }}-ccache-${{ hashFiles('.github/workflows/*.yml') }}
-          restore-keys: |
-            macos-${{ inputs.dir }}-ccache-
-
-      - name: Build (Linux)
-        if: startsWith(matrix.os, 'ubuntu')
+      - name: Build
         env:
           CC: "ccache gcc"
           CXX: "ccache g++"
         run: make
 
       # The headless sim plays every level; its output must match tests/sim.sha256
-      - name: Check gameplay is unchanged (Linux)
-        if: startsWith(matrix.os, 'ubuntu')
+      - name: Check gameplay is unchanged
         run: make sim-check
 
       # Loading a save or playing a replay must carry on exactly as the game did
-      - name: Check save states and replays (Linux)
-        if: startsWith(matrix.os, 'ubuntu')
+      - name: Check save states and replays
         run: make roundtrip-check
 
-      - name: Check the engine's drawing (Linux)
-        if: startsWith(matrix.os, 'ubuntu')
+      - name: Check the engine's drawing
         run: make -C ../../engine check
-
-      - name: Build (macOS)
-        if: startsWith(matrix.os, 'macos')
-        env:
-          CC: "ccache clang"
-          CXX: "ccache clang++"
-        run: make
 
       - name: Package archive
         env:
@@ -233,6 +194,8 @@ jobs:
       - uses: emscripten-core/setup-emsdk@v11
       - name: Build
         run: make web
+      - name: Check it starts in a browser
+        run: node ../../tests/webcheck.mjs web
       - name: Package archive
         run: zip -9 -r "${{ env.GAME_NAME }}-web.zip" web/
       - uses: actions/upload-artifact@v4
@@ -241,16 +204,60 @@ jobs:
           path: ${{ env.GAME_DIR }}/*.zip
 
   # ---------------------------------------------------------------------------
-  # 4. Publish GitHub Release with this game's artifacts
+  # 4. macOS arm64. On its own, as GitHub often has no free Mac: the release does not wait
+  #    for it, and job 6 adds its archive afterwards.
+  # ---------------------------------------------------------------------------
+  build-macos:
+    name: Build macos-latest (arm64)
+    needs: version
+    if: needs.version.outputs.exists == 'false' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: games/${{ inputs.dir }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add Homebrew bin to PATH
+        run: echo "/opt/homebrew/bin" >> $GITHUB_PATH
+
+      - name: Install dependencies
+        run: brew install ccache sdl2 sdl2_ttf sdl2_image sdl2_mixer
+
+      - name: Prepare CCACHE dir
+        run: mkdir -p /Users/runner/.ccache
+
+      - name: Cache CCACHE
+        uses: actions/cache@v3
+        with:
+          path: /Users/runner/.ccache
+          key: macos-${{ inputs.dir }}-ccache-${{ hashFiles('.github/workflows/*.yml') }}
+          restore-keys: |
+            macos-${{ inputs.dir }}-ccache-
+
+      - name: Build
+        env:
+          CC: "ccache clang"
+          CXX: "ccache clang++"
+        run: make
+
+      - name: Package archive
+        run: tar czf "${GAME_NAME}-macos-arm64.tar.gz" ${{ inputs.binary }} levels.json gfx sfx
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-macOS-arm64
+          path: ${{ env.GAME_DIR }}/*.tar.gz
+
+  # ---------------------------------------------------------------------------
+  # 5. Publish GitHub Release with this game's artifacts
   # ---------------------------------------------------------------------------
   release:
     name: Publish GitHub Release
     needs: [version, build-native, build-windows, build-web]
-    # Runs even if the macOS build failed or GitHub cancelled it for lack of a runner;
-    # the Linux builds are checked for below instead.
-    if: >-
-      !cancelled() && github.event_name == 'push' && needs.version.outputs.exists == 'false' &&
-      needs.build-windows.result == 'success' && needs.build-web.result == 'success'
+    if: github.event_name == 'push' && needs.version.outputs.exists == 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -263,12 +270,6 @@ jobs:
           pattern: ${{ env.GAME_NAME }}-*
           merge-multiple: true
           path: artifacts/
-
-      - name: Check the Linux builds are present
-        run: |
-          for f in linux-x64 linux-arm64; do
-            test -f "artifacts/${{ env.GAME_NAME }}-${f}.tar.gz" || { echo "Missing ${f} build"; exit 1; }
-          done
 
       - name: Extract release notes from CHANGELOG.md
         run: |
@@ -288,3 +289,28 @@ jobs:
             --notes-file release_notes.txt \
             artifacts/*.tar.gz \
             artifacts/*.zip
+
+  # ---------------------------------------------------------------------------
+  # 6. Add the macOS archive to the release, if a Mac built it
+  # ---------------------------------------------------------------------------
+  release-macos:
+    name: Add macOS build to release
+    needs: [version, release, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # A failed macOS build counts as a success above (continue-on-error), so there may be none
+      - name: Download the macOS build
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-macOS-arm64
+
+      - name: Add it to the release
+        if: steps.download.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "${{ needs.version.outputs.tag }}" "${GAME_NAME}-macos-arm64.tar.gz" --clobber

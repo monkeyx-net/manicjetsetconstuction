@@ -40,6 +40,7 @@ With `make serve` running, open <http://localhost:8080/mm/web/> or
 make sim-check        # fails if either game's gameplay has changed
 make roundtrip-check  # fails if saves or replays do not carry on exactly
 make engine-check     # fails if the engine's drawing goes wrong
+make web-check        # fails if a web build does not start in Firefox (after make web; needs Node 22+)
 ```
 
 ## Versions

@@ -3,7 +3,6 @@
 #include <SDL_ttf.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
-#include <emscripten/html5.h>
 #endif
 
 #include <stdio.h>
@@ -20,19 +19,18 @@
 #include "replay.h"
 #include "input.h"
 #include "loop.h"
+#include "display.h"
 
-static SDL_Window           *sdlWindow;
 static SDL_Renderer         *sdlRenderer;
-static SDL_Texture          *sdlTexture, *sdlTarget;
+static SDL_Texture          *sdlTexture;
 static SDL_Surface          *sdlSurface;
-static SDL_Rect             sdlViewport;
-static int                  multiply;
+static const SDL_Rect       canvasRect = {0, 0, CANVAS_W, CANVAS_H};
 
 const COLOUR                *sysBorder = &videoColour[0];
 
 static int                  gameRunning = 1;
-static int                  isFullscreen = 1;
-static int                  windowScale = 3;
+static int                  startFullscreen = -1;    // -1: as last time
+static int                  windowScale = 0;        // 0: as last time, or to suit the desktop
 static int                  noSticks = 0;
 static const char           *screenshotPath = NULL;
 static int                  screenshotFrames = 0;
@@ -98,37 +96,6 @@ void system_border(int index) {
     sysBorder = &videoColour[index];
 }
 
-// display -------------------------------------------------------------------------
-// Fits the viewport into the renderer's output and recreates the render target. The frame is
-// drawn into the target at a whole-number scale, then copied to the viewport: 1:1 when that
-// scale fits, otherwise shrunk with smooth filtering so every pixel stays the same size.
-static void set_viewport(void) {
-    int w, h;
-
-    SDL_GetRendererOutputSize(sdlRenderer, &w, &h);
-    multiply = video_viewport(w, h, &sdlViewport.x, &sdlViewport.y, &sdlViewport.w, &sdlViewport.h);
-    if (sdlTarget) {
-        SDL_DestroyTexture(sdlTarget);
-    }
-    sdlTarget = SDL_CreateTexture(sdlRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, WIDTH * multiply, HEIGHT * multiply);
-    if (sdlTarget) {
-        SDL_SetTextureScaleMode(sdlTarget, sdlViewport.w == WIDTH * multiply ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
-    }
-}
-
-// Switches between fullscreen (the desktop's size) and a window of windowScale.
-static void apply_display_mode(int fullscreen) {
-    isFullscreen = fullscreen;
-    if (fullscreen) {
-        SDL_SetWindowFullscreen(sdlWindow, SDL_WINDOW_FULLSCREEN_DESKTOP);
-    } else {
-        SDL_SetWindowFullscreen(sdlWindow, 0);
-        SDL_SetWindowSize(sdlWindow, WIDTH * windowScale, HEIGHT * windowScale);
-        SDL_SetWindowPosition(sdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    }
-    set_viewport();
-}
-
 // Loads the levels and checks every asset the game needs. If anything is missing or wrong,
 // shows what and returns 0: the game does not run with parts of it missing.
 static int game_ready(const char *levels) {
@@ -142,12 +109,12 @@ static int game_ready(const char *levels) {
         snprintf(message, sizeof message, "%s", asset_problems());
     }
     SDL_Log("Cannot start: %s", message);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Jet Set Willy cannot start", message, sdlWindow);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Jet Set Willy cannot start", message, display_window());
     return 0;
 }
 
 // Polls one event and turns keys and controller buttons into gameInput. The window size
-// and the fullscreen keys (F11, Alt+Enter) are handled here.
+// and the display keys (F11, Alt+Enter, F10) are handled here.
 static int system_get_event() {
     SDL_Event   event;
 
@@ -163,32 +130,22 @@ static int system_get_event() {
     }
 
     if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-        set_viewport();
+        display_resized();
         return 1;
     }
 
     if (input_is_fullscreen_toggle(&event)) {
-        apply_display_mode(!isFullscreen);
+        display_toggle_fullscreen();
+        return 1;
+    }
+
+    if (input_is_scale_mode_key(&event)) {
+        display_next_scale_mode();
         return 1;
     }
 
     gameInput = input_event(&event);
     return 1;
-}
-
-// Saves what the window shows as a PNG.
-static void save_screenshot() {
-    int         w, h;
-    SDL_Surface *s;
-
-    SDL_GetRendererOutputSize(sdlRenderer, &w, &h);
-    s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 24, SDL_PIXELFORMAT_RGB24);
-    if (s && SDL_RenderReadPixels(sdlRenderer, NULL, SDL_PIXELFORMAT_RGB24, s->pixels, s->pitch) == 0) {
-        if (IMG_SavePNG(s, screenshotPath) != 0) {
-            SDL_Log("Cannot save %s: %s", screenshotPath, IMG_GetError());
-        }
-    }
-    SDL_FreeSurface(s);
 }
 
 // Runs the frames due (action, input, ticker, drawer), then draws the low-res screen with
@@ -234,30 +191,19 @@ static void main_loop_iteration() {
 
     SDL_UnlockTexture(sdlTexture);
 
-    SDL_SetRenderDrawColor(sdlRenderer, sysBorder->r, sysBorder->g, sysBorder->b, 0xff);
-    SDL_RenderClear(sdlRenderer);
-    SDL_SetRenderTarget(sdlRenderer, sdlTarget);
-    SDL_RenderCopy(sdlRenderer, sdlTexture, NULL, NULL);
-    hires_render(sdlRenderer, &(SDL_Rect){0, 0, WIDTH * multiply, HEIGHT * multiply});
-    SDL_SetRenderTarget(sdlRenderer, NULL);
-    SDL_RenderCopy(sdlRenderer, sdlTarget, NULL, &sdlViewport);
+    display_begin();
+    SDL_RenderCopy(sdlRenderer, sdlTexture, NULL, &canvasRect);
+    hires_render(sdlRenderer, &canvasRect);
 
     if (screenshotPath && screenshotFrames <= 0) {
-        save_screenshot();
+        display_save_png(screenshotPath);
         do_quit();
     }
 
-    SDL_RenderPresent(sdlRenderer);
+    display_present(sysBorder->r, sysBorder->g, sysBorder->b);
 }
 
 #ifdef __EMSCRIPTEN__
-static EM_BOOL on_resize(int type, const EmscriptenUiEvent *e, void *data) {
-    (void)type;
-    (void)data;
-    SDL_SetWindowSize(sdlWindow, e->windowInnerWidth, e->windowInnerHeight);
-    return EM_FALSE;
-}
-
 // The game only starts once levels.json has been fetched (so the editor can swap it).
 static void levels_loaded(void *arg, void *buf, int size) {
     FILE *f = fopen("/levels_live.json", "wb");
@@ -283,33 +229,42 @@ static int usage(const char *name) {
     printf("Usage: %s [OPTIONS]\n\n"
            "Options:\n"
            "  -h,  --help              Show this help and exit\n"
-           "  -w,  --window            Start in a window (default: fullscreen)\n"
-           "  -s,  --scale N           Window scale 1-8 (default: 3, implies --window)\n"
-           "       --screenshot PATH   Save a PNG of the window after 400 frames and exit\n"
+           "  -w,  --window            Start in a window\n"
+           "  -f,  --fullscreen        Start fullscreen\n"
+           "  -s,  --scale N           Window N times 512x384, 1-4 (implies --window)\n"
+           "       --screenshot PATH   Save a PNG of the picture after 400 frames and exit\n"
            "                           (implies --window)\n"
-           "  -ns, --nosticks          Disable game controller support\n", name);
+           "       --screenshot-after N  ... after N frames instead\n"
+           "  -ns, --nosticks          Disable game controller support\n"
+           "\nWithout -w, -f or -s the window is as it was last time.\n"
+           "F11 or Alt+Enter switches between window and fullscreen; F10 switches the\n"
+           "scaling between whole multiples, fit, and sharp fit.\n", name);
     return 0;
 }
 
 int main(int argc, char *argv[]) {
-    SDL_DisplayMode mode;
-    int             i, w, h;
+    int             i;
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
             return usage(argv[0]);
         } else if (!strcmp(argv[i], "-w") || !strcmp(argv[i], "--window")) {
-            isFullscreen = 0;
+            startFullscreen = 0;
+        } else if (!strcmp(argv[i], "-f") || !strcmp(argv[i], "--fullscreen")) {
+            startFullscreen = 1;
         } else if ((!strcmp(argv[i], "-s") || !strcmp(argv[i], "--scale")) && i + 1 < argc) {
             int s = atoi(argv[++i]);
-            if (s >= 1 && s <= 8) {
+            if (s >= 1 && s <= 4) {
                 windowScale = s;
-                isFullscreen = 0;
+                startFullscreen = 0;
             }
         } else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) {
             screenshotPath = argv[++i];
-            screenshotFrames = 400;
-            isFullscreen = 0;
+            if (screenshotFrames == 0) screenshotFrames = 400;
+            startFullscreen = 0;
+        } else if (!strcmp(argv[i], "--screenshot-after") && i + 1 < argc) {
+            screenshotFrames = atoi(argv[++i]);
+            if (screenshotFrames < 1) screenshotFrames = 1;
         } else if (!strcmp(argv[i], "-ns") || !strcmp(argv[i], "--nosticks")) {
             noSticks = 1;
         } else {
@@ -322,29 +277,15 @@ int main(int argc, char *argv[]) {
 
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
-    SDL_GetDesktopDisplayMode(0, &mode);
 #ifdef __EMSCRIPTEN__
     SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
-    w = EM_ASM_INT({ return window.innerWidth; });
-    h = EM_ASM_INT({ return window.innerHeight; });
-    sdlWindow = SDL_CreateWindow("Jet-Set Willy", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, 0);
-    emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_resize);
-#else
-    if (isFullscreen) {
-        w = mode.w;
-        h = mode.h;
-        sdlWindow = SDL_CreateWindow("Jet-Set Willy", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 0, 0, SDL_WINDOW_FULLSCREEN_DESKTOP);
-    } else {
-        w = WIDTH * windowScale;
-        h = HEIGHT * windowScale;
-        sdlWindow = SDL_CreateWindow("Jet-Set Willy", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, 0);
-    }
 #endif
-    sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, SDL_RENDERER_TARGETTEXTURE | SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-
-    set_viewport();
-
-    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    display_load_settings(CONFIG_FILE);
+    if (!display_open("Jet-Set Willy", startFullscreen, windowScale)) {
+        SDL_Log("Cannot open a window: %s", SDL_GetError());
+        return 1;
+    }
+    sdlRenderer = display_renderer();
     sdlTexture = SDL_CreateTexture(sdlRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, WIDTH, HEIGHT);
 
     SDL_ShowCursor(SDL_DISABLE);
@@ -369,10 +310,12 @@ int main(int argc, char *argv[]) {
 #else
     if (!game_ready("levels.json")) {
         gameRunning = 0;
-    }
-    loop_start();
-    while (gameRunning) {
-        main_loop_iteration();
+    } else {
+        loop_start();
+        while (gameRunning) {
+            main_loop_iteration();
+        }
+        game_config_save();     // the display settings with the rest
     }
 #endif
 
@@ -383,9 +326,7 @@ int main(int argc, char *argv[]) {
     input_quit();
 
     SDL_DestroyTexture(sdlTexture);
-    SDL_DestroyTexture(sdlTarget);
-    SDL_DestroyRenderer(sdlRenderer);
-    SDL_DestroyWindow(sdlWindow);
+    display_close();
 
     SDL_Quit();
 

@@ -5,6 +5,7 @@
 #include "savestate.h"
 #include "game.h"
 #include "record.h"
+#include "display.h"
 
 int game_config_lives   = 3;
 int game_config_level   = 0;
@@ -22,6 +23,7 @@ void game_config_save(void) {
         fprintf(f, "%d", game_get_level_hi_score(i));
     }
     fputc('\n', f);
+    display_write_settings(f);
     fclose(f);
 }
 

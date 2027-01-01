@@ -52,6 +52,10 @@ int input_is_fullscreen_toggle(const SDL_Event *event) {
             (event->key.keysym.sym == SDLK_RETURN && event->key.keysym.mod & KMOD_ALT));
 }
 
+int input_is_scale_mode_key(const SDL_Event *event) {
+    return event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.sym == SDLK_F10;
+}
+
 static int button_key(Uint8 button) {
     switch (button) {
       case SDL_CONTROLLER_BUTTON_DPAD_LEFT:     return KEY_LEFT;
@@ -104,7 +108,8 @@ int input_event(const SDL_Event *event) {
             return button_key(event->cbutton.button);
         }
     }
-    if (event->type != SDL_KEYDOWN || event->key.repeat || input_is_fullscreen_toggle(event)) {
+    if (event->type != SDL_KEYDOWN || event->key.repeat || input_is_fullscreen_toggle(event) ||
+        input_is_scale_mode_key(event)) {
         return KEY_NONE;
     }
     return keyboard_key(event->key.keysym.sym);

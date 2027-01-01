@@ -26,7 +26,5 @@ typedef struct {
 void timer_set(TIMER *, int, int);
 int timer_update(TIMER *);
 
-int video_viewport(int, int, int *, int *, int *, int *);
-
 
 #endif

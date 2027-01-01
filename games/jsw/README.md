@@ -21,7 +21,7 @@ Hard fork of [fawtytoo/JetSetWilly](https://github.com/fawtytoo/JetSetWilly) by 
 - Hi-res 512×384 screen drawn from PNG sheets: Willy, NPCs, arrows, a per-room tile sheet, the title picture and the game-over plinth and boot (`hires.c`). No graphics are left in the C code. Collisions still use the original bitmaps.
 - SDL_ttf fonts made from the original bitmap fonts (`JetSetWilly-Small.ttf`, `JetSetWilly-Large.ttf`) replace the built-in character sets; the game looks as it did, and the fonts can be restyled in a font editor.
 - Fixed the last frame of the death flash, which read a colour from past the end of the palette.
-- Fullscreen by default; windowed at 3× scale; F11 toggles.
+- Opens as it was last time (at first, as large as fits); F11 / Alt+Enter toggle fullscreen; F10 switches scaling.
 
 **Audio**
 - SDL_mixer with OGG music and sound effects replaces the square-wave synth. The files are rendered from the original synth, so they sound as it did, including the tune slowing with each life lost.
@@ -55,7 +55,7 @@ Hard fork of [fawtytoo/JetSetWilly](https://github.com/fawtytoo/JetSetWilly) by 
 | Language | C (C99), JavaScript (ES modules), Python 3 (tools, standard library only) |
 | Version | v0.0.2 |
 | Renderer | SDL2 — hi-res 512×384 layer for the title, play, the death flash, the pause, the demo, game over and the status bar's life figures; integer-scaled 256×192 low-res screen beneath it for the status bar text, the loader and the menus |
-| Display | Fullscreen-desktop default; windowed at 3× scale; F11 toggles. Whole-number scaling where it fits well, otherwise drawn one scale up and shrunk smoothly to fill the screen (e.g. 720×720 handhelds) |
+| Display | A fixed 512×384 picture, scaled to the window. F10 switches between whole-number scaling (the default, with bars round it), a smooth fit, and a sharp fit (whole-number steps, then smooth only to the last size). F11 / Alt+Enter toggles fullscreen. Scaling mode, fullscreen and window size are kept in `gameconfig.dat` |
 | Frame rate | 60 fps; the game itself moves 12 times a second, as the original |
 | Colour palette | 16 colours (ZX Spectrum-inspired, with extra shades); per-pixel colouring, no colour clash |
 | Audio | SDL_mixer at 22 050 Hz stereo; OGG tunes (title, loader, in-game and 7 slowed copies of it); OGG effects; one OGG per Willy jump/fall note |
@@ -83,7 +83,8 @@ See [CHANGELOG.md](CHANGELOG.md) for the history of changes.
 | `U` | Save to the next slot (cycles slots 1–5) |
 | `R` | Start / stop recording a replay |
 | `Escape` | Abandon the game and return to the title screen |
-| `F11` | Toggle fullscreen / windowed |
+| `F11` / `Alt+Enter` | Toggle fullscreen / windowed |
+| `F10` | Next scaling mode: whole multiples, fit, sharp fit |
 
 ### Keyboard — Title Screen
 
@@ -175,12 +176,17 @@ Collect every item before midnight and Maria lets Willy into the Master Bedroom;
 ```
 jetsetwilly [options]
 
-  -h,  --help              Show help and exit
-  -w,  --window            Start in a window (default: fullscreen)
-  -s,  --scale N           Window scale 1–8 (default: 3, implies --window)
-       --screenshot PATH   Save a PNG of the window after 400 frames and exit (implies --window)
-  -ns, --nosticks          Disable game controller support
+  -h,  --help                Show help and exit
+  -w,  --window              Start in a window
+  -f,  --fullscreen          Start fullscreen
+  -s,  --scale N             Window N times 512×384, 1–4 (implies --window)
+       --screenshot PATH     Save a PNG of the picture after 400 frames and exit (implies --window)
+       --screenshot-after N  ... after N frames instead
+  -ns, --nosticks            Disable game controller support
 ```
+
+Without `-w`, `-f` or `-s` the window opens as it was last time, or at first as the largest
+whole multiple of 512×384 the desktop has room for.
 
 ---
 

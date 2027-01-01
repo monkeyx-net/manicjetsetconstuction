@@ -37,36 +37,3 @@ int timer_update(TIMER *timer) {
 
     return timer->rate + 1;
 }
-// Places the picture, with a border round it, in a width×height screen and returns the scale to
-// draw it at. A whole-number scale is used when it fills the space well; otherwise (e.g. 720×720
-// gives only 2×) the picture fills the space and is drawn one scale up, to be shrunk smoothly.
-int video_viewport(int width, int height, int *x, int *y, int *w, int *h) {
-    int multiply = 1;
-    int fit_w, fit_h;
-
-    if (height * 4 / 3 <= width) {
-        fit_h = HEIGHT * height / (float)(HEIGHT + 16);
-        fit_w = fit_h * 4 / 3;
-    } else {
-        fit_w = WIDTH * width / (float)(WIDTH + 16);
-        fit_h = fit_w * 3 / 4;
-    }
-
-    while ((multiply + 1) * WIDTH <= fit_w && (multiply + 1) * HEIGHT <= fit_h) {
-        multiply++;
-    }
-
-    if (WIDTH * multiply <= fit_w && WIDTH * multiply >= fit_w * 85 / 100) {
-        *w = WIDTH * multiply;
-        *h = HEIGHT * multiply;
-    } else {
-        *w = fit_w;
-        *h = fit_h;
-        multiply++;
-    }
-
-    *x = (width - *w) / 2;
-    *y = (height - *h) / 2;
-
-    return multiply;
-}

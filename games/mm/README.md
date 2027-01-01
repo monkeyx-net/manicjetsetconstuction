@@ -26,7 +26,7 @@ Where this fork has the same features, they were written separately.
 - Hi-res 512×256 playfield: 32×32 PNG sprites (miner, NPCs, portals, boot) and a per-level tile sheet (`hires.c`).
 - SDL_ttf fonts (pixeldroid Console, PressStart2P, MANICMINER-Regular) replace the bitmap character sets.
 - Pixel-perfect miner-vs-NPC collision using a separate mask (`collision.c`).
-- Windowed at 3× scale by default; fullscreen-desktop with `-f`; F11 / Alt+Enter toggle.
+- Opens as it was last time (at first, as large as fits); F11 / Alt+Enter toggle fullscreen; F10 switches scaling.
 
 **Audio**
 - SDL_mixer with OGG music and sound effects replaces the square-wave synthesised scores.
@@ -61,7 +61,7 @@ Where this fork has the same features, they were written separately.
 | Language | C (C99), JavaScript (ES modules) |
 | Version | v0.0.8 |
 | Renderer | SDL2 — hi-res 512×256 playfield (tiles and sprites, including the death, level-transition and pause screens); integer-scaled 256×192 low-res canvas for the title screen, menus and HUD |
-| Display | Resizable window at 3× scale by default; fullscreen-desktop with `-f`; F11 / Alt+Enter toggles. Integer-scaled, falling back to a smooth 4:3 fit when that would leave much of the screen empty (e.g. 720×720 handhelds) |
+| Display | A fixed 512×384 picture, scaled to the window. F10 switches between whole-number scaling (the default, with bars round it), a smooth fit, and a sharp fit (whole-number steps, then smooth only to the last size). F11 / Alt+Enter toggles fullscreen. Scaling mode, fullscreen and window size are kept in `gameconfig.dat` |
 | Frame rate | 60 fps tick rate, paced from the refresh rate of the monitor the window is on; timer-gated main loop drives action → input → tick → draw |
 | Colour palette | 16 colours (ZX Spectrum-inspired); per-pixel colouring eliminates colour clash |
 | Audio | SDL_mixer at 22 050 Hz stereo; OGG music tracks; OGG SFX; synthesised square-wave miner notes (128 pitches, equal temperament) |
@@ -90,6 +90,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the history of changes.
 | `R` | Toggle replay recording on/off |
 | `Escape` | Abandon current game and return to title screen |
 | `F11` / `Alt+Enter` | Toggle fullscreen / windowed |
+| `F10` | Next scaling mode: whole multiples, fit, sharp fit |
 
 ### Keyboard — Title Screen
 
@@ -208,13 +209,17 @@ Entering the portal on the final level triggers the victory sequence (swordfish 
 ```
 manicminer [options]
 
-  -h,  --help             Show help and exit
-  -w,  --window           Start in a window (default)
-  -f,  --fullscreen       Start fullscreen
-  -s,  --scale N          Set window scale factor 1–8 (default: 3, implies --window)
-       --screenshot PATH  Save a PNG screenshot after 400 frames and exit (implies --window)
-  -ns, --nosticks         Disable game controller / joystick support
+  -h,  --help                Show help and exit
+  -w,  --window              Start in a window
+  -f,  --fullscreen          Start fullscreen
+  -s,  --scale N             Window N times 512×384, 1–4 (implies --window)
+       --screenshot PATH     Save a PNG of the picture after 400 frames and exit (implies --window)
+       --screenshot-after N  ... after N frames instead
+  -ns, --nosticks            Disable game controller / joystick support
 ```
+
+Without `-w`, `-f` or `-s` the window opens as it was last time, or at first as the largest
+whole multiple of 512×384 the desktop has room for.
 
 ---
 

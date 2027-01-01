@@ -63,8 +63,6 @@ int timer_update(TIMER *);
 
 int sprite_pixels(int pos, const u16 *line, int mirror, int pixel[16 * 16]);
 
-int video_viewport(int, int, int *, int *, int *, int *);
-
 void system_border(int);
 void system_set_pixel(int, int);
 void system_blit_surface(void *, int, int);

@@ -7,6 +7,7 @@
 #include "video.h"
 #include "savestate.h"
 #include "record.h"
+#include "display.h"
 
 int gameConfigLives = MAX_LIVES;
 int gameConfigSlowMusic = 1;
@@ -19,6 +20,7 @@ void game_config_save() {
     if (!f) return;
     fprintf(f, "lives=%d\nslowmusic=%d\nbestitems=%d\nbesttime=%d\n", gameConfigLives, gameConfigSlowMusic,
             gameConfigBestItems, gameConfigBestTime);
+    display_write_settings(f);
     fclose(f);
 }
 

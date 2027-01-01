@@ -146,6 +146,10 @@ jobs:
         if: startsWith(matrix.os, 'ubuntu')
         run: make roundtrip-check
 
+      - name: Check the engine's drawing (Linux)
+        if: startsWith(matrix.os, 'ubuntu')
+        run: make -C ../../engine check
+
       - name: Build (macOS)
         if: startsWith(matrix.os, 'macos')
         env:

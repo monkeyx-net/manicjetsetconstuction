@@ -192,6 +192,12 @@ void display_begin(void) {
     SDL_SetRenderTarget(renderer, canvas);
 }
 
+void display_fill(const SDL_Rect *rect, SDL_Color colour) {
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(renderer, colour.r, colour.g, colour.b, 0xff);
+    SDL_RenderFillRect(renderer, rect);
+}
+
 void display_present(Uint8 r, Uint8 g, Uint8 b) {
     SDL_Rect whole = {0, 0, CANVAS_W * sharpScale, CANVAS_H * sharpScale};
 

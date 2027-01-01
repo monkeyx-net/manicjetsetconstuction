@@ -39,6 +39,9 @@ void display_next_scale_mode(void);
 // Makes the canvas the render target: draw the frame, then display_present.
 void display_begin(void);
 
+// Fills a rectangle of the canvas with an opaque colour (NULL: the whole canvas).
+void display_fill(const SDL_Rect *rect, SDL_Color colour);
+
 // Shows the canvas in the window, round it the border colour.
 void display_present(Uint8 r, Uint8 g, Uint8 b);
 

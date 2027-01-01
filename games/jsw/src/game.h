@@ -58,7 +58,7 @@ typedef struct {
 
 typedef struct {
     MINER   willy, store;           // store: where he goes back to on dying
-    int     rope, seq;
+    int     rope, seq, seqAcc;      // seqAcc: how far the seq timer is to its next step
     int     drawn[4];               // MINER_RENDER: where he was last drawn
 } MINER_SAVE;
 

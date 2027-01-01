@@ -9,3 +9,5 @@ __pycache__/
 # Built by make web
 web/index.*
 web/levels.json
+roundtrip
+roundtrip.d

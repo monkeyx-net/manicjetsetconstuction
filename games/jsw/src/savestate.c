@@ -45,7 +45,7 @@ void game_config_load() {
 // A snapshot is written as "key=a,b,c" lines. Each field is a run of ints or bytes in
 // the SNAPSHOT, all of whose values must lie in lo..hi when read back.
 
-#define VERSION     1
+#define VERSION     2
 #define MAX_FIELDS  32
 
 typedef struct {
@@ -80,6 +80,7 @@ static int field_list(SNAPSHOT *s, FIELD f[MAX_FIELDS]) {
     INTS("willystore", &s->miner.store, 9, -32, 512);
     INTS("willyrope", &s->miner.rope, 1, -16, 32);
     INTS("willyseq", &s->miner.seq, 1, 0, 7);
+    INTS("willyseqacc", &s->miner.seqAcc, 1, 0, 19);
     INTS("willydrawn", s->miner.drawn, 4, 0, 255);
     for (r = 0; r < 8; r++) {
         f[n] = (FIELD){"", (int *)&s->npc[r], NULL, 11, -1, 0x7fffffff};

@@ -72,6 +72,7 @@ void miner_get_save(MINER_SAVE *save) {
     save->store = minerStore;
     save->rope = minerWillyRope;
     save->seq = minerSeqIndex;
+    save->seqAcc = minerTimer.acc;
     memcpy(save->drawn, &minerRender, sizeof save->drawn);
 }
 
@@ -80,6 +81,7 @@ void miner_set_save(const MINER_SAVE *save) {
     minerStore = save->store;
     minerWillyRope = save->rope;
     minerSeqIndex = (u8)save->seq;
+    minerTimer.acc = save->seqAcc;
     memcpy(&minerRender, save->drawn, sizeof save->drawn);
 }
 

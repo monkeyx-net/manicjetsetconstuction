@@ -7,7 +7,7 @@
 //   make sim && ./sim > after.txt && diff before.txt after.txt
 //
 // Columns: run, frame, state, level, lives, air, score, miner x/y/frame/mirror, NPC x/y/frame
-// for each active NPC, then hashes of the low-res screen: whole screen, and HUD rows only.
+// for each active NPC, high score, then a hash of the level's 512 tiles as they are drawn.
 //
 // Built with -DRENDER (make render) it draws every frame as main.c does, with SDL's dummy
 // video driver, and prints run, frame and a hash of the 512x384 picture instead; it adds
@@ -125,7 +125,21 @@ static void print_frame(const char *run, int frame) {
     for (i = 0; i < 8; i++) {
         if (n[i].active) printf(" N%d,%d,%d", n[i].x, n[i].y, n[i].frame);
     }
-    printf(" S%08x H%08x\n", hash(screen, sizeof screen), hash(screen + 128 * WIDTH, 64 * WIDTH));
+    {
+        static int tiles[512 * 6];
+        TILE_RENDER t;
+
+        for (i = 0; i < 512; i++) {
+            level_get_render_tile(i, &t);
+            tiles[i * 6] = t.paper;
+            tiles[i * 6 + 1] = t.ink;
+            tiles[i * 6 + 2] = t.type;
+            tiles[i * 6 + 3] = t.data;
+            tiles[i * 6 + 4] = t.shape;
+            tiles[i * 6 + 5] = t.slot;
+        }
+        printf(" hi%d T%08x\n", hi, hash((const u8 *)tiles, sizeof tiles));
+    }
 }
 #endif
 

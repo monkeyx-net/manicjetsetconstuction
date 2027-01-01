@@ -7,7 +7,8 @@
 //   make sim && ./sim > after.txt && diff before.txt after.txt
 //
 // Columns: run, frame, room, lives, items left, mode, clock ticks, border, Willy
-// x/y/tile/align/frame/dir/move/air/jump, rope segment, then a hash of the screen.
+// x/y/tile/align/frame/dir/move/air/jump, rope segment, then a hash of the playfield's
+// collision pixels (what Willy, the NPCs and the rope occupy), while a room is played.
 //
 // Built with -DRENDER (make render) it draws every frame as main.c does, with SDL's dummy
 // video driver, and prints run, frame and a hash of the 512x384 picture instead; it adds
@@ -98,12 +99,17 @@ static void print_frame(const char *run, int frame) {
 }
 #else
 static void print_frame(const char *run, int frame) {
-    MINER *m = &minerWilly;
+    static u8 points[128 * WIDTH];
+    MINER     *m = &minerWilly;
+    int       i;
 
-    printf("%s %d R%d lives%d items%d mode%d clock%d border%d W%d,%d,%d,%d,%d,%d,%d,%d,%d rope%d S%08x\n",
+    for (i = 0; i < 128 * WIDTH; i++) {
+        points[i] = game_is_playing() ? (u8)video_get_pixel(i) : 0;
+    }
+    printf("%s %d R%d lives%d items%d mode%d clock%d border%d W%d,%d,%d,%d,%d,%d,%d,%d,%d rope%d P%08x\n",
            run, frame, gameLevel, gameLives, itemCount, gameMode, gameClockTicks, border,
            m->x, m->y, m->tile, m->align, m->frame, m->dir, m->move, m->air, m->jump,
-           minerWillyRope, hash(screen, sizeof screen));
+           minerWillyRope, hash(points, sizeof points));
 }
 #endif
 

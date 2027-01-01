@@ -14,6 +14,7 @@ struct SHEET {
     SDL_Texture *texture;
     SDL_Texture *solid;         // set pixels opaque white, for SHEET_SOLID (may be texture)
     int         cellW, cellH, columns, frames;
+    int         scale;          // each image pixel drawn scale×scale
     int         colour;         // drawn in its own colours, not tinted
 };
 
@@ -63,6 +64,15 @@ static int read_sidecar(const char *png_path, int w, int h, SHEET *sheet, int *m
                 ok = 0;
             } else {
                 sheet->frames = json_int(n);
+            }
+        }
+        sheet->scale = 1;
+        if (ok && (n = json_get(root, "scale"))) {
+            if (!json_is_int(n) || json_int(n) < 1 || json_int(n) > 16) {
+                asset_problem("%s: \"scale\" must be a whole number from 1 to 16", path);
+                ok = 0;
+            } else {
+                sheet->scale = json_int(n);
             }
         }
         if (ok && sheet->frames < 1) {
@@ -163,7 +173,7 @@ void sheet_draw_part(const SHEET *sheet, int frame, const SDL_Rect *part, int x,
     src.y = frame / sheet->columns * sheet->cellH + part->y;
     src.w = part->w;
     src.h = part->h;
-    dst = (SDL_Rect){x, y, part->w, part->h};
+    dst = (SDL_Rect){x, y, part->w * sheet->scale, part->h * sheet->scale};
     if (sheet->colour && !(flags & SHEET_SOLID)) {
         SDL_SetTextureColorMod(t, 0xff, 0xff, 0xff);
     } else {

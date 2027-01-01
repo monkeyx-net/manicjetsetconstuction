@@ -117,6 +117,18 @@ static void test_colour(void) {
     CHECK(at(3, 10) == 0x0000ff && at(2, 10) == 0x0000ff && at(0, 10) == 0, "solid colour sheet in ink, flipped: %06x %06x",
           at(3, 10), at(0, 10));
     sheet_free(s);
+
+    s = sheet_load(make_sheet("scaled", two_frames, 8, 2, "{\"cell\": [4, 2], \"mode\": \"colour\", \"scale\": 3}"));
+    CHECK(s, "scaled sheet did not load: %s", asset_problems());
+    if (!s) return;
+    CHECK(sheet_cell_w(s) == 4, "the cell size is the image's: %d", sheet_cell_w(s));
+    clear();
+    sheet_draw(s, 0, 0, 20, (SDL_Color){0, 0, 0, 255}, 0);
+    read_canvas();
+    CHECK(at(0, 20) == 0xff0000 && at(2, 22) == 0xff0000 && at(3, 20) == 0x00ff00 && at(5, 22) == 0x00ff00,
+          "each pixel drawn 3x3, hard-edged: %06x %06x", at(2, 22), at(3, 20));
+    CHECK(at(6, 20) == 0 && at(0, 23) == 0, "scaled cell ends at 3x its size");
+    sheet_free(s);
 }
 
 static void test_bad_sidecars(void) {
@@ -128,6 +140,7 @@ static void test_bad_sidecars(void) {
         {"{\"cell\": [4, 2], \"mode\": \"mask\", \"columns\": 3}", "too narrow"},
         {"{\"cell\": [4, 2], \"mode\": \"mask\", \"frames\": 3}", "fewer than"},
         {"{\"cell\": [16, 2], \"mode\": \"mask\"}", "smaller than one cell"},
+        {"{\"cell\": [4, 2], \"mode\": \"mask\", \"scale\": 0}", "\"scale\" must be"},
     };
     unsigned i;
     char     before[4096];

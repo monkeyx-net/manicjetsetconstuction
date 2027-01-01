@@ -8,6 +8,11 @@
 //
 // Columns: run, frame, room, lives, items left, mode, clock ticks, border, Willy
 // x/y/tile/align/frame/dir/move/air/jump, rope segment, then a hash of the screen.
+//
+// Built with -DRENDER (make render) it draws every frame as main.c does, with SDL's dummy
+// video driver, and prints run, frame and a hash of the 512x384 picture instead; it adds
+// runs for the title, the attract demo, game over, pause and the toilet. Diff its output
+// before and after a change to the drawing code: ./render 300 > before.txt
 
 #include <SDL_ttf.h>
 #include <stdio.h>
@@ -20,6 +25,10 @@
 #include "../src/game.h"
 #include "../src/gamedata.h"
 #include "assets.h"
+#ifdef RENDER
+#include "display.h"
+#include "../src/hires.h"
+#endif
 
 EVENT           action = do_nothing;
 EVENT           responder = do_nothing;
@@ -58,6 +67,48 @@ static unsigned hash(const u8 *p, int n) {
     return h;
 }
 
+#ifdef RENDER
+static SDL_Texture *lowres;
+static Uint32      canvas[CANVAS_W * CANVAS_H];
+
+// With SHOTS set to a list of run:frame (as "title:100 R05:20"), saves those frames as
+// PNGs named run_frame.png in SHOTS_DIR, or else the folder the check was started from.
+static char startDir[4096];
+
+static void save_shot(const char *run, int frame) {
+    const char *list = getenv("SHOTS");
+    char       want[64], path[4200];
+
+    snprintf(want, sizeof want, "%s:%d", run, frame);
+    for (const char *p = list; p && (p = strstr(p, want)); p += strlen(want)) {
+        if ((p == list || p[-1] == ' ') && (p[strlen(want)] == ' ' || p[strlen(want)] == '\0')) {
+            snprintf(path, sizeof path, "%s/%s_%d.png", startDir, run, frame);
+            display_save_png(path);
+            return;
+        }
+    }
+}
+
+// Draws the frame as main.c does and prints a hash of the picture.
+static void print_frame(const char *run, int frame) {
+    static const SDL_Rect whole = {0, 0, CANVAS_W, CANVAS_H};
+    Uint32 *px;
+    int    pitch, i;
+
+    SDL_LockTexture(lowres, NULL, (void **)&px, &pitch);
+    for (i = 0; i < WIDTH * HEIGHT; i++) {
+        const COLOUR *c = &videoColour[screen[i]];
+        px[i / WIDTH * (pitch / 4) + i % WIDTH] = 0xff000000u | (Uint32)c->r << 16 | (Uint32)c->g << 8 | c->b;
+    }
+    SDL_UnlockTexture(lowres);
+    display_begin();
+    SDL_RenderCopy(display_renderer(), lowres, NULL, &whole);
+    hires_render(display_renderer(), &whole);
+    SDL_RenderReadPixels(display_renderer(), NULL, SDL_PIXELFORMAT_ARGB8888, canvas, CANVAS_W * 4);
+    printf("%s %d C%08x\n", run, frame, hash((const u8 *)canvas, sizeof canvas));
+    save_shot(run, frame);
+}
+#else
 static void print_frame(const char *run, int frame) {
     MINER *m = &minerWilly;
 
@@ -66,6 +117,7 @@ static void print_frame(const char *run, int frame) {
            m->x, m->y, m->tile, m->align, m->frame, m->dir, m->move, m->air, m->jump,
            minerWillyRope, hash(screen, sizeof screen));
 }
+#endif
 
 // One frame of the main loop in main.c, with no events.
 static void step(void) {
@@ -140,15 +192,69 @@ static void enter_scratch_dir(void) {
     atexit(remove_scratch_dir);
 }
 
+#ifdef RENDER
+// Runs the game from the current action with no keys held.
+static void run_idle(const char *run, int frames) {
+    int f;
+
+    keys = 0;
+    for (f = 0; f < frames; f++) {
+        step();
+        print_frame(run, f);
+    }
+}
+
+// The screens random play does not reach.
+static void play_screens(void) {
+    action = title_action;
+    run_idle("title", 3000);        // the title's colour cycles and logo
+
+    action = game_demo_action;
+    run_idle("demo", 600);          // the attract demo: rooms in turn, no Willy
+
+    action = gameover_action;
+    run_idle("over", 300);
+
+    play_room("pause", 5, 99u, 60);
+    game_pause(1);
+    run_idle("pause", 300);
+    game_pause(0);
+
+    play_room("toilet", THEBATHROOM, 7u, 30);
+    gameMode = GM_TOILET;
+    npcs_flush();
+    gameClockTicks = 0;
+    run_idle("toilet", 250);
+}
+#endif
+
 int main(int argc, char *argv[]) {
     int  frames = argc > 1 ? atoi(argv[1]) : 2000;
     char run[16];
     int  room;
 
+#ifdef RENDER
+    if (getenv("SHOTS_DIR")) snprintf(startDir, sizeof startDir, "%s", getenv("SHOTS_DIR"));
+    else if (!getcwd(startDir, sizeof startDir)) startDir[0] = '\0';
+#endif
     enter_scratch_dir();
 
+#ifdef RENDER
+    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+    SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+    SDL_Init(SDL_INIT_VIDEO);
+    if (!display_open("render", 0, 1)) {
+        fprintf(stderr, "render: no window: %s\n", SDL_GetError());
+        return 1;
+    }
+    lowres = SDL_CreateTexture(display_renderer(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                               WIDTH, HEIGHT);
+#endif
     TTF_Init();
     video_init();
+#ifdef RENDER
+    hires_init(display_renderer());
+#endif
     if (asset_problems()[0] != '\0') {
         fprintf(stderr, "sim: %s", asset_problems());
         return 1;
@@ -158,6 +264,13 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+#ifdef RENDER
+    hires_check_sheets();
+    if (asset_problems()[0] != '\0') {
+        fprintf(stderr, "render: %s", asset_problems());
+        return 1;
+    }
+#endif
     timer_set(&timerFlash, 25, TICKRATE * 8);
 
     // A long game from the real start room, wandering between rooms.
@@ -167,5 +280,8 @@ int main(int argc, char *argv[]) {
         snprintf(run, sizeof run, "R%02d", room);
         play_room(run, room, 1234u + (unsigned)room * 7919u, frames);
     }
+#ifdef RENDER
+    play_screens();
+#endif
     return 0;
 }

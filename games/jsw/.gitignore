@@ -11,3 +11,5 @@ web/index.*
 web/levels.json
 roundtrip
 roundtrip.d
+render
+render.d

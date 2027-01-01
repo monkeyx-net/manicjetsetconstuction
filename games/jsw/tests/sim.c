@@ -19,7 +19,7 @@
 #include "../src/audio.h"
 #include "../src/game.h"
 #include "../src/gamedata.h"
-#include "../src/assets.h"
+#include "assets.h"
 
 EVENT           action = do_nothing;
 EVENT           responder = do_nothing;

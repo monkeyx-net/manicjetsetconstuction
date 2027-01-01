@@ -14,7 +14,7 @@ LDFLAGS ?= $(SDL2_LIBS) $(TTF_LIBS) -lSDL2_image -lSDL2_mixer -lm
 SRC = src
 O ?= linux
 
-OBJS = $(O)/main.o $(O)/video.o $(O)/loader.o $(O)/title.o $(O)/audio.o $(O)/miner.o $(O)/levels.o $(O)/npcs.o $(O)/rope.o $(O)/game.o $(O)/die.o $(O)/gameover.o $(O)/misc.o $(O)/json.o $(O)/gamedata.o $(O)/hires.o $(O)/assets.o $(O)/savestate.o $(O)/replay.o
+OBJS = $(O)/main.o $(O)/video.o $(O)/loader.o $(O)/title.o $(O)/audio.o $(O)/miner.o $(O)/levels.o $(O)/npcs.o $(O)/rope.o $(O)/game.o $(O)/die.o $(O)/gameover.o $(O)/misc.o $(O)/gamedata.o $(O)/hires.o $(O)/savestate.o $(O)/replay.o
 
 # Emscripten web build
 EMCC    ?= emcc
@@ -29,15 +29,22 @@ WEBLDFLAGS = -sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sUSE_SDL_MIXER=2 -sUSE_SDL_TTF=2 \
              --preload-file sfx/music --preload-file sfx/sounds
 WEBOBJS = $(patsubst $(O)/%,$(WO)/%,$(OBJS))
 
-all:	dir $(OBJS)
+# Shared engine (../../engine), linked as a static library
+ENGINE     = ../../engine
+ENGINE_LIB = $(ENGINE)/$(O)/libengine.a
+ENGINE_WEB = $(ENGINE)/$(WO)/libengine.a
+CFLAGS    += -I$(ENGINE)
+WEBCFLAGS += -I$(ENGINE)
+
+all:	dir $(OBJS) engine
 	python3 tools/fmt_levels.py --check
-	$(CC) $(OBJS) -o $(TARGET) $(LDFLAGS)
+	$(CC) $(OBJS) $(ENGINE_LIB) -o $(TARGET) $(LDFLAGS)
 
 # Headless regression harness: every module except main.c, plus tests/sim.c
 SIM_OBJS = $(filter-out $(O)/main.o,$(OBJS))
 
-sim:	dir $(SIM_OBJS)
-	$(CC) $(CFLAGS) tests/sim.c $(SIM_OBJS) -o sim $(LDFLAGS)
+sim:	dir $(SIM_OBJS) engine
+	$(CC) $(CFLAGS) tests/sim.c $(SIM_OBJS) $(ENGINE_LIB) -o sim $(LDFLAGS)
 
 # Fails if gameplay has changed: the sim's output against tests/sim.sha256. After an
 # intended change, update it with: ./sim | sha256sum | cut -d' ' -f1 > tests/sim.sha256
@@ -60,9 +67,9 @@ audio:
 fmt-levels:
 	python3 tools/fmt_levels.py
 
-web:	webdir $(WEBOBJS)
+web:	webdir $(WEBOBJS) engine-web
 	python3 tools/fmt_levels.py --check
-	$(EMCC) $(WEBOBJS) -o $(W)/index.html $(WEBLDFLAGS)
+	$(EMCC) $(WEBOBJS) $(ENGINE_WEB) -o $(W)/index.html $(WEBLDFLAGS)
 	cp levels.json $(W)/levels.json
 
 $(WO)/%.o:	$(SRC)/%.c
@@ -70,6 +77,14 @@ $(WO)/%.o:	$(SRC)/%.c
 
 serve:
 	python3 -m http.server 8080 --directory $(W)
+
+engine:
+	$(MAKE) -C $(ENGINE) O=$(O)
+
+engine-web:
+	$(MAKE) -C $(ENGINE) web WO=$(WO)
+
+.PHONY:	engine engine-web
 
 clean:
 	rm -rf $(O) $(WO) $(TARGET) sim

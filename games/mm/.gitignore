@@ -4,3 +4,8 @@ webobj/
 linux/
 sim
 sim.d
+
+# Built by make web
+web/index.*
+web/levels.json
+web/tiles.png

@@ -220,7 +220,7 @@ manicminer [options]
 
 ## Level Editor
 
-A browser-based level editor lives in `web/editor/`. Load it by serving the directory with `make serve` (starts `python3 -m http.server 8080`).
+A browser-based level editor lives in `web/editor/`. Build the web version once (`make web`, which puts `levels.json` and `tiles.png` next to it), then load it by serving the directory with `make serve` (starts `python3 -m http.server 8080`).
 
 Features:
 - Paint, erase, and flood-fill tile slots across the 32×16 tile grid.

@@ -4,6 +4,24 @@
 
 ## Changelog
 
+### v0.0.11 (2027-01-01)
+
+First version built on the engine shared with Jet Set Willy.
+
+#### Display
+
+- **New renderer** — every screen is drawn at 512×384 and scaled to the window, with HiDPI support.
+- **Scaling modes** — `F10` switches between whole-number, fit and sharp scaling.
+- **Remembered window** — scaling mode, fullscreen and window size are kept between runs.
+- **`-s N`** now means N times 512×384 (1–4).
+- Moving guardians have crisp edges. The save message no longer rubs holes in "Score", and stale pixels no longer gather above the air bar.
+
+#### Game
+
+- **Steady speed** — the game is paced by the clock, not the screen's refresh rate, including on the web.
+- **Exact saves and replays** — both carry on exactly where they left off, and damaged files are rejected. **Saves and replays from older versions no longer load.**
+- Playing a replay no longer changes the high score.
+
 ### v0.0.10 (2026-12-10)
 
 #### Sound

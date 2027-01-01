@@ -3,6 +3,22 @@
 ---
 ## Changelog
 
+### v0.0.3 (2027-01-01)
+
+First version built on the engine shared with Manic Miner.
+
+#### Display
+
+- **New renderer** — every screen is drawn at 512×384 and scaled to the window, with HiDPI support.
+- **Scaling modes** — `F10` switches between whole-number, fit and sharp scaling.
+- **Remembered window** — scaling mode, fullscreen and window size are kept between runs.
+- **`-s N`** now means N times 512×384 (1–4).
+
+#### Game
+
+- **Exact saves and replays** — Willy's status-bar animation now carries on exactly after a load. **Saves and replays from older versions no longer load.**
+- **Controls** — controller B is Escape, `Alt+Enter` toggles fullscreen, and the left stick's up and down work.
+
 ### v0.0.2 (2026-12-11)
 
 #### Sound

@@ -4,11 +4,11 @@ Versions of the repo as a whole. Each lists the commits it covers. The games' ow
 are in [games/mm/CHANGELOG.md](games/mm/CHANGELOG.md) and
 [games/jsw/CHANGELOG.md](games/jsw/CHANGELOG.md).
 
-### v0.1.8 (2027-01-01)
+### [v0.1.8](https://github.com/monkeyx-net/manicjetsetconstuction/releases/tag/v0.1.8) (2027-01-01)
 
 - Added the MIT licence (for everything outside `games/`), this changelog and the main README.
 
-### v0.1.7 (2027-01-01)
+### [v0.1.7](https://github.com/monkeyx-net/manicjetsetconstuction/releases/tag/v0.1.7) (2027-01-01)
 
 Commits `c32e906` to `50816d2`
 
@@ -16,7 +16,7 @@ Commits `c32e906` to `50816d2`
 - The gameplay checks now compare game state instead of the low-res picture.
 - Removed tools and assets that were no longer used.
 
-### v0.1.6 (2027-01-01)
+### [v0.1.6](https://github.com/monkeyx-net/manicjetsetconstuction/releases/tag/v0.1.6) (2027-01-01)
 
 Commits `5b6acf7` to `14f8d5d`
 
@@ -24,7 +24,7 @@ Commits `5b6acf7` to `14f8d5d`
 - Sheets can be drawn at a whole-number scale, and pixel fonts have their own text style.
 - Manic Miner: fixed the save message rubbing holes in "Score", and stale pixels above the air bar.
 
-### v0.1.5 (2027-01-01)
+### [v0.1.5](https://github.com/monkeyx-net/manicjetsetconstuction/releases/tag/v0.1.5) (2027-01-01)
 
 Commits `46af5ad` to `09fc92e`
 
@@ -33,7 +33,7 @@ Commits `46af5ad` to `09fc92e`
 - Added `make render` to each game, which hashes every frame to show up drawing changes.
 - Manic Miner: moving guardians have crisp edges.
 
-### v0.1.4 (2027-01-01)
+### [v0.1.4](https://github.com/monkeyx-net/manicjetsetconstuction/releases/tag/v0.1.4) (2027-01-01)
 
 Commit `2ac4cdc`
 
@@ -42,7 +42,7 @@ Commit `2ac4cdc`
 - Scaling mode, fullscreen and window size are remembered.
 - `-s N` now means N times 512×384 (1–4).
 
-### v0.1.3 (2027-01-01)
+### [v0.1.3](https://github.com/monkeyx-net/manicjetsetconstuction/releases/tag/v0.1.3) (2027-01-01)
 
 Commits `5010c44` to `0f491b8`
 
@@ -50,7 +50,7 @@ Commits `5010c44` to `0f491b8`
 - Both games share one save and replay format, and damaged files are rejected.
 - **Older saves and replays no longer load.**
 
-### v0.1.2 (2027-01-01)
+### [v0.1.2](https://github.com/monkeyx-net/manicjetsetconstuction/releases/tag/v0.1.2) (2027-01-01)
 
 Commits `4be497d` to `b0ad6de`
 
@@ -60,7 +60,7 @@ Commits `4be497d` to `b0ad6de`
 - One CI workflow builds and releases both games.
 - Web build outputs are no longer committed.
 
-### v0.1.1 (2027-01-01)
+### [v0.1.1](https://github.com/monkeyx-net/manicjetsetconstuction/releases/tag/v0.1.1) (2027-01-01)
 
 Commits `01e084a` to `b8186ba`
 

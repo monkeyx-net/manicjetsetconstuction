@@ -141,6 +141,11 @@ jobs:
         if: startsWith(matrix.os, 'ubuntu')
         run: make sim-check
 
+      # Loading a save or playing a replay must carry on exactly as the game did
+      - name: Check save states and replays (Linux)
+        if: startsWith(matrix.os, 'ubuntu')
+        run: make roundtrip-check
+
       - name: Build (macOS)
         if: startsWith(matrix.os, 'macos')
         env:

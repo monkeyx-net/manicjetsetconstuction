@@ -8,6 +8,12 @@
 //
 // Columns: run, frame, state, level, lives, air, score, miner x/y/frame/mirror, NPC x/y/frame
 // for each active NPC, then hashes of the low-res screen: whole screen, and HUD rows only.
+//
+// Built with -DRENDER (make render) it draws every frame as main.c does, with SDL's dummy
+// video driver, and prints run, frame and a hash of the 512x384 picture instead; it adds
+// runs for the move between levels, the win, and game over. Diff its output before and
+// after a change to the drawing code: ./render 300 > before.txt. SHOTS="run:frame ..."
+// saves those frames as PNGs, in SHOTS_DIR or else the folder it was started from.
 
 #include <SDL.h>
 #include <SDL_ttf.h>
@@ -20,6 +26,11 @@
 #include "../src/video.h"
 #include "../src/game.h"
 #include "../src/gamedata.h"
+#include "assets.h"
+#ifdef RENDER
+#include "display.h"
+#include "../src/hires.h"
+#endif
 
 EVENT           action = do_nothing;
 EVENT           responder = do_nothing;
@@ -36,8 +47,25 @@ static int      border;
 void do_nothing(void) {}
 void do_quit(void) {}
 
+#ifdef RENDER
+// The low-res screen as main.c has it: ARGB pixels that pictures are blitted onto.
+static SDL_Surface *lowres;
+
+void system_set_pixel(int point, int index) {
+    const COLOUR *c = &video_colour[index];
+
+    screen[point] = (u8)index;
+    ((Uint32 *)lowres->pixels)[point] = 0xff000000u | (Uint32)c->r << 16 | (Uint32)c->g << 8 | c->b;
+}
+
+void system_blit_surface(void *src, int x, int y) {
+    SDL_Rect dst = {x, y, 0, 0};
+    SDL_BlitSurface((SDL_Surface *)src, NULL, lowres, &dst);
+}
+#else
 void system_set_pixel(int point, int index) { screen[point] = (u8)index; }
 void system_blit_surface(void *src, int x, int y) { (void)src; (void)x; (void)y; }
+#endif
 void system_border(int index) { border = index; }
 int  system_poll_key(int key) { return key >= 0 && key < 32 && (keys >> key) & 1; }
 int  system_is_key(int key) { return system_poll_key(key); }
@@ -62,6 +90,52 @@ static const char *state_name(void) {
     return "other";
 }
 
+#ifdef RENDER
+// The title's piano keys move every 150 ms of SDL_GetTicks (audio.c), so the game's calls
+// get this clock instead, which counts frames: the picture is then the same on every run.
+// SDL's own calls to it are internal and unaffected.
+static Uint32 renderFrames;
+
+Uint32 SDL_GetTicks(void) {
+    return renderFrames * 1000 / 60;
+}
+
+static SDL_Texture *lowresTexture;
+static Uint32      canvas[CANVAS_W * CANVAS_H];
+static char        shotsDir[4096];
+
+static void save_shot(const char *run, int frame) {
+    const char *list = getenv("SHOTS");
+    char       want[64], path[4200];
+
+    snprintf(want, sizeof want, "%s:%d", run, frame);
+    for (const char *p = list; p && (p = strstr(p, want)); p += strlen(want)) {
+        if ((p == list || p[-1] == ' ') && (p[strlen(want)] == ' ' || p[strlen(want)] == '\0')) {
+            snprintf(path, sizeof path, "%s/%s_%d.png", shotsDir, run, frame);
+            display_save_png(path);
+            return;
+        }
+    }
+}
+
+// Draws the frame as main.c does and prints a hash of the picture.
+static void print_frame(const char *run, int frame) {
+    static const SDL_Rect whole = {0, 0, CANVAS_W, CANVAS_H};
+
+    renderFrames++;
+    SDL_UpdateTexture(lowresTexture, NULL, lowres->pixels, lowres->pitch);
+    display_begin();
+    if (game_is_on_screen()) {
+        hires_render(display_renderer(), lowresTexture, &whole);
+    } else {
+        SDL_RenderCopy(display_renderer(), lowresTexture, NULL, &whole);
+        if (title_miner_active()) hires_draw_title_miner(display_renderer(), &whole);
+    }
+    SDL_RenderReadPixels(display_renderer(), NULL, SDL_PIXELFORMAT_ARGB8888, canvas, CANVAS_W * 4);
+    printf("%s %d C%08x\n", run, frame, hash((const u8 *)canvas, sizeof canvas));
+    save_shot(run, frame);
+}
+#else
 static void print_frame(const char *run, int frame) {
     MINER_RENDER m;
     NPC_RENDER   n[8];
@@ -78,6 +152,7 @@ static void print_frame(const char *run, int frame) {
     }
     printf(" S%08x H%08x\n", hash(screen, sizeof screen), hash(screen + 128 * WIDTH, 64 * WIDTH));
 }
+#endif
 
 static void step(void) {
     action();
@@ -148,13 +223,62 @@ static void enter_scratch_dir(void) {
     atexit(remove_scratch_dir);
 }
 
+#ifdef RENDER
+// Runs the game from the current action with no keys held.
+static void run_idle(const char *run, int frames) {
+    int f;
+
+    keys = 0;
+    for (f = 0; f < frames; f++) {
+        step();
+        print_frame(run, f);
+    }
+}
+
+// The screens random play does not reach: it rarely finishes a level, and lives are
+// topped up.
+static void play_screens(int frames) {
+    play_level(3, 60);
+    action = trans_action;
+    run_idle("trans", frames);          // the colour cycle, the air bonus, the next level
+
+    play_level(num_levels - 1, 60);
+    action = victory_action;
+    run_idle("win", 600);               // the swordfish, then on to level 1
+
+    play_level(5, 60);
+    game_lives = 0;
+    action = gameover_action;
+    run_idle("over", 400);
+}
+#endif
+
 int main(int argc, char *argv[]) {
     int frames = argc > 1 ? atoi(argv[1]) : 3000;
     int level, f;
 
+#ifdef RENDER
+    if (getenv("SHOTS_DIR")) snprintf(shotsDir, sizeof shotsDir, "%s", getenv("SHOTS_DIR"));
+    else if (!getcwd(shotsDir, sizeof shotsDir)) shotsDir[0] = '\0';
+#endif
     enter_scratch_dir();
 
+#ifdef RENDER
+    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+    SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+    SDL_Init(SDL_INIT_VIDEO);
+    if (!display_open("render", 0, 1)) {
+        fprintf(stderr, "render: no window: %s\n", SDL_GetError());
+        return 1;
+    }
+    lowres = SDL_CreateRGBSurfaceWithFormat(0, WIDTH, HEIGHT, 32, SDL_PIXELFORMAT_ARGB8888);
+    lowresTexture = SDL_CreateTexture(display_renderer(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                      WIDTH, HEIGHT);
+#endif
     TTF_Init();
+#ifdef RENDER
+    hires_init(display_renderer());
+#endif
     video_set_font(VIDEO_FONT_SMALL,       TTF_OpenFont("gfx/fonts/pixeldroidConsoleRegular.otf", 20));
     video_set_font(VIDEO_FONT_LARGE,       TTF_OpenFont("gfx/fonts/PressStart2P_400Regular.ttf", 9));
     video_set_font(VIDEO_FONT_TITLE,       TTF_OpenFont("gfx/fonts/MANICMINER-Regular.otf", 14));
@@ -165,10 +289,21 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "sim: levels.json: %s\n", game_data_error());
         return 1;
     }
+#ifdef RENDER
+    hires_check_sheets();
+    if (asset_problems()[0] != '\0') {
+        fprintf(stderr, "render: %s", asset_problems());
+        return 1;
+    }
+#endif
 
     // Title screen and attract-mode demo with no input.
     action = loader_action;
+#ifdef RENDER
+    for (f = 0; f < 4000; f++) {       // long enough to reach the attract demo
+#else
     for (f = 0; f < frames; f++) {
+#endif
         step();
         print_frame("title", f);
     }
@@ -176,5 +311,8 @@ int main(int argc, char *argv[]) {
     for (level = 0; level < num_levels; level++) {
         play_level(level, frames);
     }
+#ifdef RENDER
+    play_screens(frames);
+#endif
     return 0;
 }

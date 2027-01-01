@@ -59,6 +59,11 @@ sim-check:	sim
 
 # Save states and replays: loading a save, or playing a replay, must carry on exactly as
 # the game did (tests/roundtrip.c)
+# The drawing: tests/sim.c built to draw every frame and print a hash of the picture.
+# Compare its output before and after a change to the drawing code.
+render:	dir $(SIM_OBJS) engine
+	$(CC) $(CFLAGS) -DRENDER tests/sim.c $(SIM_OBJS) $(ENGINE_LIB) -o render $(LDFLAGS)
+
 roundtrip:	dir $(SIM_OBJS) engine
 	$(CC) $(CFLAGS) tests/roundtrip.c $(SIM_OBJS) $(ENGINE_LIB) -o roundtrip $(LDFLAGS)
 
@@ -99,7 +104,7 @@ engine-web:
 .PHONY:	engine engine-web
 
 clean:
-	rm -rf $(O) $(WO) $(TARGET) sim roundtrip
+	rm -rf $(O) $(WO) $(TARGET) sim roundtrip render
 	rm -f $(W)/index.html $(W)/index.js $(W)/index.wasm $(W)/index.data $(W)/levels.json $(W)/tiles.png
 
 fmt-levels:

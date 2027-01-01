@@ -18,6 +18,8 @@
 #include "assets.h"
 #include "savestate.h"
 #include "replay.h"
+#include "input.h"
+#include "loop.h"
 
 static SDL_Window           *sdlWindow;
 static SDL_Renderer         *sdlRenderer;
@@ -25,9 +27,6 @@ static SDL_Texture          *sdlTexture, *sdlTarget;
 static SDL_Surface          *sdlSurface;
 static SDL_Rect             sdlViewport;
 static int                  multiply;
-
-static const u8             *keyState;
-static SDL_GameController   *controller;
 
 const COLOUR                *sysBorder = &videoColour[0];
 
@@ -39,10 +38,6 @@ static const char           *screenshotPath = NULL;
 static int                  screenshotFrames = 0;
 
 static TIMER                timerFlash;
-#ifndef __EMSCRIPTEN__
-static Uint64               tickLast, tickAcc;
-static int                  tickSlept;
-#endif
 
 int                         gameInput;
 
@@ -52,9 +47,6 @@ EVENT                       action = loader_action;
 EVENT                       responder = do_nothing;
 EVENT                       ticker = do_nothing;
 EVENT                       drawer = do_nothing;
-
-// the keys system_is_key polls, by KEY_*
-static const SDL_Keycode    sdlKey[] = {SDLK_LEFT, SDLK_RIGHT, SDLK_SPACE};
 
 void do_nothing() {
 }
@@ -76,58 +68,26 @@ void system_set_pixel(int point, int index) {
     *pixel++ = videoColour[index].r;
 }
 
-// game controller ---------------------------------------------------------------
-// One controller at a time: the first found, or the next when it is unplugged.
-static void ctrl_open(int index) {
-    if (!controller && SDL_IsGameController(index)) {
-        controller = SDL_GameControllerOpen(index);
-    }
-}
-
-static void ctrl_close(SDL_JoystickID id) {
-    int i;
-
-    if (!controller || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)) != id) {
-        return;
-    }
-    SDL_GameControllerClose(controller);
-    controller = NULL;
-    for (i = 0; i < SDL_NumJoysticks(); i++) {
-        ctrl_open(i);
-    }
-}
-
-static int ctrl_button(SDL_GameControllerButton button) {
-    return controller && SDL_GameControllerGetButton(controller, button);
-}
-
-static int ctrl_axis_x() {
-    return controller ? SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX) : 0;
-}
-
 int system_is_joy_left() {
     if (replayMode == REPLAY_PLAYING) return 0;
-    return ctrl_button(SDL_CONTROLLER_BUTTON_DPAD_LEFT) || ctrl_axis_x() < -8000;
+    return input_pad_held(KEY_LEFT);
 }
 
 int system_is_joy_right() {
     if (replayMode == REPLAY_PLAYING) return 0;
-    return ctrl_button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) || ctrl_axis_x() > 8000;
+    return input_pad_held(KEY_RIGHT);
 }
 
 int system_is_joy_fire() {
     if (replayMode == REPLAY_PLAYING) return 0;
-    return ctrl_button(SDL_CONTROLLER_BUTTON_A) || ctrl_button(SDL_CONTROLLER_BUTTON_B);
+    return input_pad_held(KEY_JUMP);
 }
 
 int system_is_key(int key) {
     if (replayMode == REPLAY_PLAYING) {
         return replay_is_key(key);
     }
-    if (key < 0 || key >= (int)(sizeof sdlKey / sizeof sdlKey[0])) {
-        return 0;
-    }
-    return keyState[SDL_GetScancodeFromKey(sdlKey[key])];
+    return input_key_held(key);
 }
 
 int system_rnd() {
@@ -187,7 +147,7 @@ static int game_ready(const char *levels) {
 }
 
 // Polls one event and turns keys and controller buttons into gameInput. The window size
-// and the fullscreen key (F11) are handled here.
+// and the fullscreen keys (F11, Alt+Enter) are handled here.
 static int system_get_event() {
     SDL_Event   event;
 
@@ -207,93 +167,12 @@ static int system_get_event() {
         return 1;
     }
 
-    if (!noSticks && event.type == SDL_CONTROLLERDEVICEADDED) {
-        ctrl_open(event.cdevice.which);
-        return 1;
-    }
-
-    if (!noSticks && event.type == SDL_CONTROLLERDEVICEREMOVED) {
-        ctrl_close(event.cdevice.which);
-        return 1;
-    }
-
-    if (!noSticks && event.type == SDL_CONTROLLERBUTTONDOWN) {
-        switch (event.cbutton.button) {
-          case SDL_CONTROLLER_BUTTON_DPAD_LEFT:     gameInput = KEY_LEFT;   break;
-          case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:    gameInput = KEY_RIGHT;  break;
-          case SDL_CONTROLLER_BUTTON_DPAD_UP:       gameInput = KEY_UP;     break;
-          case SDL_CONTROLLER_BUTTON_DPAD_DOWN:     gameInput = KEY_DOWN;   break;
-          case SDL_CONTROLLER_BUTTON_A:
-          case SDL_CONTROLLER_BUTTON_START:         gameInput = KEY_ENTER;  break;
-          case SDL_CONTROLLER_BUTTON_BACK:          gameInput = KEY_ESCAPE; break;
-          case SDL_CONTROLLER_BUTTON_X:
-          case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:  gameInput = KEY_PAUSE;  break;
-          case SDL_CONTROLLER_BUTTON_Y:
-          case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: gameInput = KEY_MUTE;   break;
-          default:                                  gameInput = KEY_ELSE;   break;
-        }
-        return 1;
-    }
-
-    if (event.type != SDL_KEYDOWN) {
-        return 1;
-    }
-
-    if (event.key.repeat) {
-        return 1;
-    }
-
-    switch (event.key.keysym.sym) {
-      case SDLK_F11:
+    if (input_is_fullscreen_toggle(&event)) {
         apply_display_mode(!isFullscreen);
-        break;
-
-      case SDLK_RETURN:
-        gameInput = KEY_ENTER;
-        break;
-
-      case SDLK_ESCAPE:
-        gameInput = KEY_ESCAPE;
-        break;
-
-      case SDLK_PAUSE:
-      case SDLK_TAB:
-        gameInput = KEY_PAUSE;
-        break;
-
-      case SDLK_LALT:
-      case SDLK_RALT:
-        gameInput = KEY_MUTE;
-        break;
-
-      case SDLK_LEFT:
-        gameInput = KEY_LEFT;
-        break;
-
-      case SDLK_RIGHT:
-        gameInput = KEY_RIGHT;
-        break;
-
-      case SDLK_UP:
-        gameInput = KEY_UP;
-        break;
-
-      case SDLK_DOWN:
-        gameInput = KEY_DOWN;
-        break;
-
-      case SDLK_DELETE:
-        gameInput = KEY_DELETE;
-        break;
-
-      default:
-        if (event.key.keysym.sym >= SDLK_a && event.key.keysym.sym <= SDLK_z) {
-            gameInput = KEY_A + (event.key.keysym.sym - SDLK_a);
-        } else {
-            gameInput = KEY_ELSE;
-        }
+        return 1;
     }
 
+    gameInput = input_event(&event);
     return 1;
 }
 
@@ -315,43 +194,19 @@ static void save_screenshot() {
 // Runs the frames due (action, input, ticker, drawer), then draws the low-res screen with
 // the hi-res playfield over it.
 static void main_loop_iteration() {
-#ifdef __EMSCRIPTEN__
-    int frame = 1;
+    int frame;
 
+#ifdef __EMSCRIPTEN__
     if (!gameRunning) {
         emscripten_cancel_main_loop();
         return;
     }
-#else
-    // Paced by the clock, not vsync: a window's vsync may be ignored, or run at another rate.
-    // A present that comes within 10% of a tick counts as exactly one, to absorb vsync jitter
-    // (not after a sleep: that time is measured, and must count in full).
-    Uint64 freq = SDL_GetPerformanceFrequency(), period = freq / TICKRATE;
-    Uint64 now = SDL_GetPerformanceCounter(), delta = now - tickLast;
-    Uint32 ms;
-    int    frame;
-
-    tickLast = now;
-    if (!tickSlept && delta > period - period / 10 && delta < period + period / 10) {
-        delta = period;
-    }
-    tickSlept = 0;
-    tickAcc += delta;
-    frame = (int)(tickAcc / period);
-    tickAcc -= frame * period;
-    // after a stall, don't race to catch up
-    if (frame > 4) {
-        frame = 4;
-        tickAcc = 0;
-    }
-    // nothing has changed: sleep until the next tick rather than draw the same screen again
+#endif
+    // nothing has changed: loop_ticks_due slept until the next tick, no need to draw again
+    frame = loop_ticks_due(TICKRATE);
     if (frame == 0) {
-        ms = (Uint32)((period - tickAcc) * 1000 / freq);
-        SDL_Delay(ms > 0 ? ms : 1);
-        tickSlept = 1;
         return;
     }
-#endif
 
     if (screenshotPath) {
         screenshotFrames -= frame;
@@ -500,12 +355,7 @@ int main(int argc, char *argv[]) {
     IMG_Init(IMG_INIT_PNG);
     hires_init(sdlRenderer);
 
-    keyState = SDL_GetKeyboardState(NULL);
-    if (!noSticks) {
-        for (i = 0; i < SDL_NumJoysticks(); i++) {
-            ctrl_open(i);
-        }
-    }
+    input_init(!noSticks);
 
     srand(time(NULL));
 
@@ -520,7 +370,7 @@ int main(int argc, char *argv[]) {
     if (!game_ready("levels.json")) {
         gameRunning = 0;
     }
-    tickLast = SDL_GetPerformanceCounter();
+    loop_start();
     while (gameRunning) {
         main_loop_iteration();
     }
@@ -530,9 +380,7 @@ int main(int argc, char *argv[]) {
     hires_quit();
     IMG_Quit();
     TTF_Quit();
-    if (controller) {
-        SDL_GameControllerClose(controller);
-    }
+    input_quit();
 
     SDL_DestroyTexture(sdlTexture);
     SDL_DestroyTexture(sdlTarget);

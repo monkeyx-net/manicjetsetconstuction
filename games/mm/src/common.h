@@ -5,38 +5,7 @@
 #define HEIGHT      192
 #define MAX_LEVELS  100
 
-enum {
-    KEY_LEFT,
-    KEY_RIGHT,
-    KEY_JUMP,
-    KEY_ENTER,
-    KEY_LSHIFT,
-    KEY_RSHIFT,
-    KEY_0,
-    KEY_1,
-    KEY_2,
-    KEY_3,
-    KEY_4,
-    KEY_5,
-    KEY_6,
-    KEY_7,
-    KEY_8,
-    KEY_9,
-    KEY_ESCAPE,
-    KEY_PAUSE,
-    KEY_MUTE,
-    KEY_ELSE,
-    KEY_NONE,
-
-    KEY_S,
-    KEY_U,
-    KEY_O,
-    KEY_UP,
-    KEY_DOWN,
-    KEY_R,
-    KEY_L,
-    KEY_DELETE
-};
+#include "keys.h"
 
 typedef unsigned char   u8;
 typedef unsigned short  u16;

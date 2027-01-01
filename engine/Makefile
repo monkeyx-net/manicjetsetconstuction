@@ -14,7 +14,7 @@ WEBCFLAGS = -O2 -sUSE_SDL=2 -sUSE_SDL_MIXER=2
 O  ?= linux
 WO ?= webobj
 
-SRCS    = json.c assets.c sound.c input.c loop.c
+SRCS    = json.c assets.c sound.c input.c loop.c record.c frames.c
 OBJS    = $(patsubst %.c,$(O)/%.o,$(SRCS))
 WEBOBJS = $(patsubst %.c,$(WO)/%.o,$(SRCS))
 

@@ -6,6 +6,7 @@
 #include "audio.h"
 #include "video.h"
 #include "savestate.h"
+#include "record.h"
 
 int gameConfigLives = MAX_LIVES;
 int gameConfigSlowMusic = 1;
@@ -42,24 +43,17 @@ void game_config_load() {
 }
 
 // snapshots ---------------------------------------------------------------------
-// A snapshot is written as "key=a,b,c" lines. Each field is a run of ints or bytes in
-// the SNAPSHOT, all of whose values must lie in lo..hi when read back.
+// A snapshot is written as a record (see engine/record.h): each field is a run of ints or
+// bytes in the SNAPSHOT, with the range its values must lie in when read back.
 
 #define VERSION     2
 #define MAX_FIELDS  32
 
-typedef struct {
-    char    key[16];
-    int     *i;
-    u8      *b;
-    int     n, lo, hi;
-} FIELD;
-
 static int field_list(SNAPSHOT *s, FIELD f[MAX_FIELDS]) {
     int n = 0, r;
 
-#define INTS(k, p, cnt, l, h)   f[n++] = (FIELD){k, (int *)(p), NULL, cnt, l, h}
-#define BYTES(k, p, cnt, l, h)  f[n++] = (FIELD){k, NULL, (u8 *)(p), cnt, l, h}
+#define INTS(k, p, cnt, l, h)   f[n++] = RECORD_INTS(k, p, cnt, l, h)
+#define BYTES(k, p, cnt, l, h)  f[n++] = RECORD_BYTES(k, p, cnt, l, h)
     INTS("room", &s->game.room, 1, 0, ROOMS - 1);
     INTS("lives", &s->game.lives, 1, 0, MAX_LIVES);
     INTS("itemsleft", &s->game.itemsLeft, 1, 0, ROOMS * 12);
@@ -83,7 +77,7 @@ static int field_list(SNAPSHOT *s, FIELD f[MAX_FIELDS]) {
     INTS("willyseqacc", &s->miner.seqAcc, 1, 0, 19);
     INTS("willydrawn", s->miner.drawn, 4, 0, 255);
     for (r = 0; r < 8; r++) {
-        f[n] = (FIELD){"", (int *)&s->npc[r], NULL, 11, -1, 0x7fffffff};
+        f[n] = RECORD_INTS("", &s->npc[r], 11, -1, 0x7fffffff);
         snprintf(f[n++].key, sizeof f[0].key, "npc%d", r);
     }
     INTS("rope", &s->rope, 4, 0, 54);
@@ -104,47 +98,19 @@ void savestate_capture(SNAPSHOT *s) {
 void savestate_write(FILE *out, const SNAPSHOT *snapshot) {
     SNAPSHOT s = *snapshot;
     FIELD    f[MAX_FIELDS];
-    int      n = field_list(&s, f), i, j;
+    int      n = field_list(&s, f);
 
-    fprintf(out, "version=%d\n", VERSION);
-    for (i = 0; i < n; i++) {
-        fprintf(out, "%s=", f[i].key);
-        for (j = 0; j < f[i].n; j++) {
-            fprintf(out, "%s%d", j ? "," : "", f[i].i ? f[i].i[j] : f[i].b[j]);
-        }
-        fputc('\n', out);
-    }
+    record_write(out, VERSION, f, n);
 }
 
 // Reads a snapshot written by savestate_write, up to a blank line or the end. Returns 0
 // if any field is missing or out of range, so a damaged file cannot upset the game.
 int savestate_read(FILE *in, SNAPSHOT *s) {
-    static char line[8192];
-    FIELD       f[MAX_FIELDS];
-    int         n = field_list(s, f), seen = 0, version = 0, i, j, v;
-    char        *k, *list, *tok, *ctx;
+    FIELD   f[MAX_FIELDS];
+    int     n = field_list(s, f), i;
 
     memset(s, 0, sizeof *s);
-    while (fgets(line, sizeof line, in) && line[0] != '\n') {
-        k = strtok_r(line, "=\n", &ctx);
-        list = strtok_r(NULL, "\n", &ctx);
-        if (!k || !list) continue;
-        if (!strcmp(k, "version")) {
-            version = atoi(list);
-            continue;
-        }
-        for (i = 0; i < n && strcmp(k, f[i].key); i++) ;
-        if (i == n) continue;
-        for (j = 0, tok = strtok_r(list, ",", &ctx); tok && j < f[i].n; j++, tok = strtok_r(NULL, ",", &ctx)) {
-            v = atoi(tok);
-            if (v < f[i].lo || v > f[i].hi) return 0;
-            if (f[i].i) f[i].i[j] = v;
-            else f[i].b[j] = (u8)v;
-        }
-        if (j != f[i].n) return 0;
-        seen++;
-    }
-    if (version != VERSION || seen != n) return 0;
+    if (!record_read(in, VERSION, f, n)) return 0;
 
     // the NPCs' sprite, move and draw are indexes
     for (i = 0; i < 8; i++) {
@@ -196,17 +162,10 @@ void savestate_apply_pending() {
 // slots ---------------------------------------------------------------------------
 static int      nextSlot = 1;
 
-static const char *slot_file(int slot) {
-    static char name[32];
-
-    snprintf(name, sizeof name, "savestate_%d.dat", slot);
-    return name;
-}
-
 // Saves the game in the next slot, 1 to NUM_SLOTS and round again. Returns the slot, or 0.
 int savestate_save_next() {
     SNAPSHOT    s;
-    FILE        *f = fopen(slot_file(nextSlot), "w");
+    FILE        *f = fopen(record_slot_file(nextSlot), "w");
     int         slot = nextSlot;
 
     if (!f) return 0;
@@ -218,7 +177,7 @@ int savestate_save_next() {
 }
 
 int savestate_load(int slot, SNAPSHOT *s) {
-    FILE    *f = fopen(slot_file(slot), "r");
+    FILE    *f = fopen(record_slot_file(slot), "r");
     int     ok;
 
     if (!f) return 0;
@@ -228,11 +187,7 @@ int savestate_load(int slot, SNAPSHOT *s) {
 }
 
 int savestate_exists(int slot) {
-    FILE *f = fopen(slot_file(slot), "r");
-
-    if (!f) return 0;
-    fclose(f);
-    return 1;
+    return record_file_exists(record_slot_file(slot));
 }
 
 int savestate_get_info(int slot, SAVE_INFO *info) {
@@ -246,5 +201,5 @@ int savestate_get_info(int slot, SAVE_INFO *info) {
 }
 
 void savestate_delete(int slot) {
-    remove(slot_file(slot));
+    remove(record_slot_file(slot));
 }

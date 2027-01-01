@@ -1,12 +1,12 @@
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "misc.h"
 #include "video.h"
 #include "game.h"
 #include "savestate.h"
 #include "replay.h"
+#include "frames.h"
+#include "record.h"
 
 // A replay is the snapshot taken when recording started, then an entry per frame: the
 // keys the game polls (left, right, jump) and up to two keys pressed in that frame, which
@@ -25,37 +25,25 @@
 int             replayMode = REPLAY_NONE;
 
 static SNAPSHOT start;
-static int      *frames, frameCount, frameCap, framePos;
+static FRAMES   frames;
+static int      framePos;
 static int      events[2], eventCount;
 static int      keys;           // playback: the keys of this frame
 static int      osdShown;
 
-static void push(int value) {
-    if (frameCount == frameCap) {
-        frameCap = frameCap ? frameCap * 2 : 4096;
-        frames = realloc(frames, sizeof *frames * (size_t)frameCap);
-    }
-    frames[frameCount++] = value;
-}
-
 void replay_start_recording() {
     savestate_capture(&start);
-    frameCount = 0;
+    frames_clear(&frames);
     eventCount = 0;
     replayMode = REPLAY_RECORDING;
 }
 
 static void save_file() {
     FILE    *f = fopen(REPLAY_FILE, "w");
-    int     i;
 
     if (!f) return;
     savestate_write(f, &start);
-    fprintf(f, "\nframes=%d\ninput=", frameCount);
-    for (i = 0; i < frameCount; i++) {
-        fprintf(f, "%s%d", i ? "," : "", frames[i]);
-    }
-    fputc('\n', f);
+    frames_write(f, &frames);
     fclose(f);
 }
 
@@ -77,25 +65,12 @@ static void play_action() {
 // Reads replay.dat and starts playing it. Returns 0 if it is missing or damaged.
 int replay_start_playback() {
     FILE    *f = fopen(REPLAY_FILE, "r");
-    char    key[16];
-    int     n = -1, ok, value;
+    int     ok;
 
     if (!f) return 0;
-    ok = savestate_read(f, &start);
-    frameCount = 0;
-    // the input line is long, so it is read a number at a time
-    while (ok && fscanf(f, " %15[a-z]=", key) == 1) {
-        if (!strcmp(key, "frames")) {
-            if (fscanf(f, "%d", &n) != 1) break;
-        } else if (!strcmp(key, "input")) {
-            while (fscanf(f, "%d", &value) == 1) {
-                push(value);
-                if (fgetc(f) != ',') break;
-            }
-        }
-    }
+    ok = savestate_read(f, &start) && frames_read(f, &frames);
     fclose(f);
-    if (!ok || n != frameCount) return 0;
+    if (!ok) return 0;
 
     action = play_action;
     return 1;
@@ -128,18 +103,18 @@ void replay_tick() {
         for (i = 0; i < eventCount; i++) {
             value |= (events[i] + 1) << (3 + i * EVENT_BITS);
         }
-        push(value);
+        frames_push(&frames, value);
         eventCount = 0;
     } else if (replayMode == REPLAY_PLAYING) {
         if (savestate_pending()) {
             return;     // the frame that sets the room up, before recording's first frame
         }
-        if (framePos == frameCount) {
+        if (framePos == frames.count) {
             replayMode = REPLAY_NONE;
             action = title_action;
             return;
         }
-        value = frames[framePos++];
+        value = frames.value[framePos++];
         keys = value & 7;
         for (i = 0; i < 2; i++) {
             event = (value >> (3 + i * EVENT_BITS) & ((1 << EVENT_BITS) - 1)) - 1;
@@ -178,11 +153,7 @@ void replay_draw_osd() {
 }
 
 int replay_exists() {
-    FILE *f = fopen(REPLAY_FILE, "r");
-
-    if (!f) return 0;
-    fclose(f);
-    return 1;
+    return record_file_exists(REPLAY_FILE);
 }
 
 void replay_delete() {

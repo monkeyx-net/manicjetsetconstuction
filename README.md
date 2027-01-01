@@ -21,6 +21,7 @@ make            # both games
 make mm         # Manic Miner only
 make jsw        # Jet Set Willy only
 make web        # web builds of both
+make serve      # serve both web builds, after make web
 ```
 
 Run each game from its own folder, where it finds its assets:
@@ -29,6 +30,9 @@ Run each game from its own folder, where it finds its assets:
 cd games/mm && ./manicminer
 cd games/jsw && ./jetsetwilly
 ```
+
+With `make serve` running, open <http://localhost:8080/mm/web/> or
+<http://localhost:8080/jsw/web/>. Each game's editor is at `editor/` under its address.
 
 ## Checks
 

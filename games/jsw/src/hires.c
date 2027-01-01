@@ -4,19 +4,18 @@
 #include "video.h"
 #include "game.h"
 #include "hires.h"
+#include "replay.h"
 #include "assets.h"
 #include "display.h"
 #include "sheet.h"
 #include "text.h"
 #include "indexed.h"
 
-// The screen at 512×384, drawn on the canvas from the pictures in gfx/sprites/ and the large
-// font, using the game state as last drawn on the low-res screen. The low-res screen is
-// still drawn underneath, and its pixels are what collisions and the rope test. This covers
-// the playfield (the top 256 rows) on the title, during play, the death flash, the pause and
-// game over, and the life figures in the status bar; the rest of the status bar is left, so
-// the low-res text shows through. The loader and the menus are text only and show the
-// low-res screen.
+// The screen at 512×384, drawn on the canvas every frame from the pictures in gfx/sprites/
+// and the fonts, using the game state as last drawn on the low-res screen. The low-res
+// screen is still drawn, but not shown: its pixels are what collisions and the rope test.
+// This draws the playfield and the status bar; the loader, the title's text and the menus
+// draw themselves (loader_render and the like) with hires_fill and hires_write.
 
 #define PLAY_W      512
 #define PLAY_H      256
@@ -24,7 +23,8 @@
 // Sheets drawn through the engine, each with a JSON file beside it (see engine/sheet.h)
 enum { HR_WILLY, HR_NPCS, HR_TILES, HR_ARROW, HR_GAMEOVER, HR_SHEETS };
 static SHEET        *sheet[HR_SHEETS];
-static FONT         *bigFont;               // the large font at twice the size
+static FONT         *bigFont;               // the large font, drawn at twice the size
+static FONT         *smallFont;             // the small font, drawn at twice the size
 
 // The title: title.png as palette indexes, and where title_logo.png is set, drawn through
 // the indexed screen so its colour cycling is a palette change.
@@ -108,23 +108,39 @@ static void index_title() {
     SDL_FreeSurface(logo);
 }
 
-// The large font opened at twice its size (32 pixels), every glyph 16 pixels wide.
+// The fonts are opened at the size video_init reads them (so the same pixels: a larger
+// size can move a glyph a pixel), and drawn at twice the size.
+// The large font: every glyph 8 pixels wide at size 16.
 static void load_big_font() {
     static const char *path = "gfx/fonts/JetSetWilly-Large.ttf";
-    TTF_Font    *check = video_open_font(path, 32);     // checks its height
+    TTF_Font    *check = video_open_font(path, 16);     // checks its height
     char        s[2] = {0};
 
     if (!check) return;
     TTF_CloseFont(check);
-    bigFont = text_open(path, 32, TEXT_SHARP);
+    bigFont = text_open(path, 16, TEXT_SHARP);
     for (s[0] = ' '; bigFont && s[0] < 0x7f; s[0]++) {
-        if (text_width(bigFont, s) != 16) {
-            asset_problem("%s: U+%04X must be 16 pixels wide at size 32", path, s[0]);
+        if (text_width(bigFont, s) != 8) {
+            asset_problem("%s: U+%04X must be 8 pixels wide at size 16", path, s[0]);
             break;
         }
     }
-    if (bigFont && text_width(bigFont, "\xc2\xa9") != 16) {
-        asset_problem("%s: U+00A9 must be 16 pixels wide at size 32", path);
+    if (bigFont && text_width(bigFont, "\xc2\xa9") != 8) {
+        asset_problem("%s: U+00A9 must be 8 pixels wide at size 16", path);
+    }
+}
+
+// The small font: every glyph as wide at size 8 as video_write draws it.
+static void load_small_font() {
+    static const char *path = "gfx/fonts/JetSetWilly-Small.ttf";
+    char        s[2] = {0};
+
+    smallFont = text_open(path, 8, TEXT_SHARP);
+    for (s[0] = ' '; smallFont && s[0] < 0x7f; s[0]++) {
+        if (text_width(smallFont, s) != video_text_width(s)) {
+            asset_problem("%s: U+%04X must be %d pixels wide at size 8", path, s[0], video_text_width(s));
+            break;
+        }
     }
 }
 
@@ -139,6 +155,7 @@ void hires_init(void) {
         sheet[i] = sheet_load(paths[i]);
     }
     load_big_font();
+    load_small_font();
 }
 
 // Reports a sheet whose cells are not w×h or that has fewer than `frames` of them.
@@ -172,33 +189,60 @@ void hires_quit(void) {
     }
     text_close(bigFont);
     bigFont = NULL;
+    text_close(smallFont);
+    smallFont = NULL;
     indexed_close();
     titleReady = 0;
 }
 
-// Text in the large font at twice the size, at low-res pixel (x, y), with the colour
-// codes video_write_large reads (1: paper, 2: ink). Byte 0x7f is the copyright sign.
-static void write_big(int x, int y, const char *text) {
-    int  paper = 0, ink = 7;
-    char ch[3];
+// Text at low-res pixel (x, y) in paper and ink, with the colour codes video_write reads
+// (1: paper, 2: ink), drawn at twice the size: each character's cell in paper, then its
+// pixels in ink. The large font's characters are 8 by 16; the small font's are 8 tall, as
+// wide as the font has them. Byte 0x7f is the copyright sign.
+static void write_text(FONT *font, int large, int x, int y, int paper, int ink, const char *text) {
+    const char  *t;
+    char        ch[3];
+    int         pass, cx, p, k, w;
 
-    for ( ; *text; text++) {
-        if (*text == 1 || *text == 2) {
-            if (*text == 1) paper = text[1];
-            else ink = text[1];
-            text++;
-            continue;
+    for (pass = 0; pass < 2; pass++) {          // cells first, so the draws batch
+        for (t = text, cx = x, p = paper, k = ink; *t; t++) {
+            if (*t == 1 || *t == 2) {
+                if (*t == 1) p = t[1];
+                else k = t[1];
+                t++;
+                continue;
+            }
+            if (*t == 0x7f) {
+                SDL_strlcpy(ch, "\xc2\xa9", sizeof ch);
+            } else {
+                ch[0] = *t;
+                ch[1] = '\0';
+            }
+            w = large ? 8 : text_width(font, ch);
+            if (pass == 0) {
+                fill(cx * 2, y * 2, w * 2, large ? 32 : 16, colour(p));
+            } else if (*t != ' ') {
+                text_draw(font, ch, cx * 2, y * 2, 2, colour(k));
+            }
+            cx += w;
         }
-        fill(x * 2, y * 2, 16, 32, colour(paper));
-        if (*text == 0x7f) {
-            SDL_strlcpy(ch, "\xc2\xa9", sizeof ch);
-        } else {
-            ch[0] = *text;
-            ch[1] = '\0';
-        }
-        text_draw(bigFont, ch, x * 2, y * 2, 1, colour(ink));
-        x += 8;
     }
+}
+
+void hires_write(int x, int y, int paper, int ink, const char *text) {
+    if (smallFont) write_text(smallFont, 0, x, y, paper, ink, text);
+}
+
+void hires_write_large(int x, int y, int paper, int ink, const char *text) {
+    if (bigFont) write_text(bigFont, 1, x, y, paper, ink, text);
+}
+
+void hires_fill(int x, int y, int w, int h, int paper) {
+    fill(x * 2, y * 2, w * 2, h * 2, colour(paper));
+}
+
+void hires_shift(int by) {
+    shift = by;
 }
 
 // title -------------------------------------------------------------------------------
@@ -247,8 +291,8 @@ static void draw_gameover(const GAMEOVER_RENDER *g) {
     fill(15 * 16, bootY, 32, 32, bg);                          // the boot
     sheet_draw(s, 1, 15 * 16, bootY, white, 0);
     if (g->ticks >= 96) {
-        write_big(g->x[0], g->y, g->text[0]);
-        write_big(g->x[1], g->y, g->text[1]);
+        hires_write_large(g->x[0], g->y, 0, 7, g->text[0]);
+        hires_write_large(g->x[1], g->y, 0, 7, g->text[1]);
     }
 }
 
@@ -355,9 +399,8 @@ static void draw_lives() {
     }
 }
 
-// Draws the hi-res screen on the canvas, over the low-res one. Returns 0, drawing nothing,
-// on the screens that are low-res only (the loader and the menus).
-int hires_render(void) {
+// Draws the whole screen on the canvas.
+void hires_render(void) {
     GAMEOVER_RENDER g;
     int       title, logoInk, cycles, over, fx, pause;
     SDL_Color fxInk = {0};
@@ -367,31 +410,35 @@ int hires_render(void) {
     over = gameover_get_render(&g);
     fx = die_get_ink(&ink);
     pause = game_pause_cycles();
-    if (!title && !over && !fx && pause < 0 && !game_is_playing()) {
-        return 0;
-    }
 
     shift = 0;
-    if (title) {
+    if (loader_render() || options_render() || load_render()) {
+        // each drew its whole screen
+    } else if (title) {
         draw_title(logoInk, cycles);
-    } else if (over) {
-        draw_gameover(&g);
+        title_render_text();
     } else {
-        if (pause > 0) {
-            shift = 3 * pause;
-        }
-        if (fx) {
-            fxInk = colour(ink);
-        }
-        draw_tiles(fx, fxInk);
-        draw_npcs(fx, fxInk);
-        if (gameMode != GM_TOILET) {
-            if (!game_is_demo()) {
-                draw_willy(fx, fxInk);
+        if (over) {
+            draw_gameover(&g);
+        } else {
+            if (pause > 0) {
+                shift = 3 * pause;
             }
-            draw_rope(fx, fxInk);
+            if (fx) {
+                fxInk = colour(ink);
+            }
+            draw_tiles(fx, fxInk);
+            draw_npcs(fx, fxInk);
+            if (gameMode != GM_TOILET) {
+                if (!game_is_demo()) {
+                    draw_willy(fx, fxInk);
+                }
+                draw_rope(fx, fxInk);
+            }
         }
+        game_render_status();
         draw_lives();
     }
-    return 1;
+    shift = 0;
+    replay_render_osd();
 }

@@ -154,6 +154,7 @@ void level_get_save(LEVEL_SAVE *);
 void level_set_save_rooms(const LEVEL_SAVE *);
 void level_set_save_tiles(const LEVEL_SAVE *);
 const char *level_get_name(int);
+const char *level_drawn_name(void);
 void level_set_entry(int, const char *, const int [4], const int [512], const u8 [10][8],
                      const u16 [10], const int [10], const int *, int);
 

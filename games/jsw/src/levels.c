@@ -119,6 +119,8 @@ void level_erase_item(int tile) {
     levelTile[tile].slot = -1;
 }
 
+static const char *nameDrawn = "";
+
 const char *level_get_name(int room) {
     return levelData[room].title;
 }
@@ -267,4 +269,10 @@ void level_init() {
     video_pixel_fill(129 * WIDTH, 8 * WIDTH);
     video_write(0, "\x1\x0\x2\x6");
     video_write((16 * 8 + 1) * WIDTH + (WIDTH - video_text_width(level->title)) / 2, level->title);
+    nameDrawn = level->title;
+}
+
+// The room name as last written in the status bar.
+const char *level_drawn_name() {
+    return nameDrawn;
 }

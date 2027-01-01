@@ -24,7 +24,6 @@
 static SDL_Renderer         *sdlRenderer;
 static SDL_Texture          *sdlTexture;
 static SDL_Surface          *sdlSurface;
-static const SDL_Rect       canvasRect = {0, 0, CANVAS_W, CANVAS_H};
 
 const COLOUR                *sysBorder = &videoColour[0];
 
@@ -148,8 +147,7 @@ static int system_get_event() {
     return 1;
 }
 
-// Runs the frames due (action, input, ticker, drawer), then draws the low-res screen with
-// the hi-res playfield over it.
+// Runs the frames due (action, input, ticker, drawer), then draws the screen at 512×384.
 static void main_loop_iteration() {
     int frame;
 
@@ -192,7 +190,6 @@ static void main_loop_iteration() {
     SDL_UnlockTexture(sdlTexture);
 
     display_begin();
-    SDL_RenderCopy(sdlRenderer, sdlTexture, NULL, &canvasRect);
     hires_render();
 
     if (screenshotPath && screenshotFrames <= 0) {

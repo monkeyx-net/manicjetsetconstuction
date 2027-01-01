@@ -68,7 +68,6 @@ static unsigned hash(const u8 *p, int n) {
 }
 
 #ifdef RENDER
-static SDL_Texture *lowres;
 static Uint32      canvas[CANVAS_W * CANVAS_H];
 
 // With SHOTS set to a list of run:frame (as "title:100 R05:20"), saves those frames as
@@ -91,18 +90,7 @@ static void save_shot(const char *run, int frame) {
 
 // Draws the frame as main.c does and prints a hash of the picture.
 static void print_frame(const char *run, int frame) {
-    static const SDL_Rect whole = {0, 0, CANVAS_W, CANVAS_H};
-    Uint32 *px;
-    int    pitch, i;
-
-    SDL_LockTexture(lowres, NULL, (void **)&px, &pitch);
-    for (i = 0; i < WIDTH * HEIGHT; i++) {
-        const COLOUR *c = &videoColour[screen[i]];
-        px[i / WIDTH * (pitch / 4) + i % WIDTH] = 0xff000000u | (Uint32)c->r << 16 | (Uint32)c->g << 8 | c->b;
-    }
-    SDL_UnlockTexture(lowres);
     display_begin();
-    SDL_RenderCopy(display_renderer(), lowres, NULL, &whole);
     hires_render();
     SDL_RenderReadPixels(display_renderer(), NULL, SDL_PIXELFORMAT_ARGB8888, canvas, CANVAS_W * 4);
     printf("%s %d C%08x\n", run, frame, hash((const u8 *)canvas, sizeof canvas));
@@ -283,8 +271,6 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "render: no window: %s\n", SDL_GetError());
         return 1;
     }
-    lowres = SDL_CreateTexture(display_renderer(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
-                               WIDTH, HEIGHT);
 #endif
     TTF_Init();
     video_init();

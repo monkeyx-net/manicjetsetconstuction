@@ -7,6 +7,7 @@
 #include "replay.h"
 #include "frames.h"
 #include "record.h"
+#include "hires.h"
 
 // A replay is the snapshot taken when recording started, then an entry per frame: the
 // keys the game polls (left, right, jump) and up to two keys pressed in that frame, which
@@ -30,6 +31,7 @@ static int      framePos;
 static int      events[2], eventCount;
 static int      keys;           // playback: the keys of this frame
 static int      osdShown;
+static char     *osdText;       // what it last wrote
 
 void replay_start_recording() {
     savestate_capture(&start);
@@ -137,10 +139,12 @@ int replay_is_key(int key) {
 // "REC" (flashing) or "REPLAY" in the status bar.
 void replay_draw_osd() {
     if (replayMode == REPLAY_RECORDING) {
-        video_write(OSD_POS, videoFlash ? "\x1\x0\x2\x2" "REC   " : "\x1\x0\x2\x0" "REC   ");
+        osdText = videoFlash ? "\x1\x0\x2\x2" "REC   " : "\x1\x0\x2\x0" "REC   ";
+        video_write(OSD_POS, osdText);
         osdShown = 1;
     } else if (replayMode == REPLAY_PLAYING) {
-        video_write(OSD_POS, "\x1\x0\x2\x4" "REPLAY");
+        osdText = "\x1\x0\x2\x4" "REPLAY";
+        video_write(OSD_POS, osdText);
         osdShown = 1;
     } else if (osdShown) {
         int row;
@@ -149,6 +153,12 @@ void replay_draw_osd() {
             video_pixel_fill(OSD_POS + row * WIDTH, WIDTH - 216);
         }
         osdShown = 0;
+    }
+}
+
+void replay_render_osd() {
+    if (osdShown) {
+        hires_write(OSD_POS % WIDTH, OSD_POS / WIDTH, 0x0, 0x7, osdText);
     }
 }
 

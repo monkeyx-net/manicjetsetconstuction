@@ -54,7 +54,7 @@ Hard fork of [fawtytoo/JetSetWilly](https://github.com/fawtytoo/JetSetWilly) by 
 |----------|-------|
 | Language | C (C99), JavaScript (ES modules), Python 3 (tools, standard library only) |
 | Version | v0.0.2 |
-| Renderer | SDL2 — hi-res 512×384 layer for the title, play, the death flash, the pause, the demo, game over and the status bar's life figures; integer-scaled 256×192 low-res screen beneath it for the status bar text, the loader and the menus |
+| Renderer | SDL2 — every screen drawn at 512×384 from the sprite sheets and fonts in `gfx/` |
 | Display | A fixed 512×384 picture, scaled to the window. F10 switches between whole-number scaling (the default, with bars round it), a smooth fit, and a sharp fit (whole-number steps, then smooth only to the last size). F11 / Alt+Enter toggles fullscreen. Scaling mode, fullscreen and window size are kept in `gameconfig.dat` |
 | Frame rate | 60 fps; the game itself moves 12 times a second, as the original |
 | Colour palette | 16 colours (ZX Spectrum-inspired, with extra shades); per-pixel colouring, no colour clash |

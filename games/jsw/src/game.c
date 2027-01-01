@@ -7,6 +7,7 @@
 #include "game.h"
 #include "savestate.h"
 #include "replay.h"
+#include "hires.h"
 
 static int      gameMusic = MUS_PLAY;
 
@@ -21,6 +22,10 @@ static int      gameInactivityTimer;
 #define SAVED_POS       ((19 * 8) * WIDTH + 136)
 
 static int      savedTimer;     // frames left showing "Saved in slot N"
+static char     savedText[24];
+
+static char     itemsTitle[] = "\x1\x0\x2\x1" "I" "\x2\x2" "t" "\x2\x3" "e" "\x2\x4" "m" "\x2\x5" "s";
+static char     itemsText[9], clockText[24];    // the count and the clock as last written
 
 static u8       lifeInk[] = {0x2, 0x4, 0x6, 0x1, 0x3, 0x5, 0x7};
 static int      livesDrawn, livesFrame;     // the life figures as last drawn
@@ -49,6 +54,7 @@ static void do_draw_clock() {
     }
 
     video_write_large(WIDTH - 60, STATUS, text);
+    memcpy(clockText, text, sizeof clockText);
 
     do_clock_update = do_nothing;
 }
@@ -62,6 +68,7 @@ static void draw_items() {
     }
 
     video_write_large(6 * 8 + 4, STATUS, text);
+    memcpy(itemsText, text, sizeof itemsText);
 }
 
 static void draw_lives() {
@@ -95,7 +102,7 @@ void game_draw_status() {
     video_pixel_paper_fill(128 * WIDTH, 64 * WIDTH, 0x0);
     video_pixel_ink_fill(129 * WIDTH, 8 * WIDTH, 0x6);
 
-    video_write_large(4, STATUS, "\x1\x0\x2\x1" "I" "\x2\x2" "t" "\x2\x3" "e" "\x2\x4" "m" "\x2\x5" "s");
+    video_write_large(4, STATUS, itemsTitle);
     draw_items();
 
     do_draw_clock();
@@ -182,7 +189,23 @@ void game_show_saved(int slot) {
         memcpy(text + 4, "Cannot save   ", 15);
     }
     video_write(SAVED_POS, text);
+    memcpy(savedText, text, sizeof savedText);
     savedTimer = 2 * TICKRATE;
+}
+
+// The status bar below the playfield, as the low-res screen shows it. The life figures
+// are hires.c's.
+void game_render_status() {
+    const char *name = level_drawn_name();
+
+    hires_fill(0, 128, WIDTH, 64, 0x0);
+    hires_write((WIDTH - video_text_width((char *)name)) / 2, 16 * 8 + 1, 0x0, 0x6, name);
+    if (savedTimer > 0) {
+        hires_write(SAVED_POS % WIDTH, SAVED_POS / WIDTH, 0x0, 0x7, savedText);
+    }
+    hires_write_large(4, STATUS, 0x0, 0x7, itemsTitle);
+    hires_write_large(6 * 8 + 4, STATUS, 0x0, 0x7, itemsText);
+    hires_write_large(WIDTH - 60, STATUS, 0x0, 0x7, clockText);
 }
 
 void game_get_save(GAME_SAVE *save) {
@@ -525,6 +548,7 @@ void game_init_room() {
 
 void game_reset() {
     gameScoreItems = 0;
+    savedTimer = 0;     // the new game's screen has no message to rub out
 
     gameScoreClock[0] = 0;
     gameScoreClock[1] = 7;

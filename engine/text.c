@@ -40,7 +40,7 @@ FONT *text_open(const char *path, int size, int style) {
         SDL_free(font);
         return NULL;
     }
-    if (style == TEXT_SHARP) TTF_SetFontHinting(font->ttf, TTF_HINTING_MONO);
+    if (style == TEXT_SHARP) TTF_SetFontHinting(font->ttf, TTF_HINTING_NONE);   // a pixel font as drawn
     return font;
 }
 

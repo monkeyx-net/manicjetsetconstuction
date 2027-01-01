@@ -6,6 +6,7 @@
 #include "game.h"
 #include "savestate.h"
 #include "replay.h"
+#include "hires.h"
 
 static int      logoColour = 0x2;   // the logo flashes between this and dark red
 
@@ -19,6 +20,8 @@ static int      logoInk;        // the logo's colour as last drawn, or -1
 static int      textFrame;
 static u8       colourCycle;
 static int      colourCycleAdj[6] = {1, 2, 3, 4, 5, 1};
+static int      tickerX, tickerPaper, tickerInk;    // the ticker as last written
+static char     *tickerText;
 
 static void game_start() {
     video_pixel_fill(128 * WIDTH, 64 * WIDTH);
@@ -76,6 +79,20 @@ static void do_title_drawer() {
 
     video_write_large(0, 0, "\x1\x1\x2\x7");
     video_write_large(-(textFrame & 6), 19 * 8, textTicker + textPos);
+    tickerX = -(textFrame & 6);
+    tickerText = textTicker + textPos;
+    tickerPaper = 0x1;
+    tickerInk = 0x7;
+}
+
+// Under the picture: the ticker, and the keys, which like the picture take the colour
+// cycling; the ticker is written again after each cycle.
+void title_render_text() {
+    hires_shift(3 * titleCycles);
+    hires_fill(0, 128, WIDTH, 64, 0x0);
+    hires_write((WIDTH - video_text_width(TITLE_KEYS)) / 2, 176, 0x0, 0x5, TITLE_KEYS);
+    hires_shift(0);
+    hires_write_large(tickerX, 19 * 8, tickerPaper, tickerInk, tickerText);
 }
 
 // The logo's colour as last drawn (-1: not yet) and the colour cycles so far, while the
@@ -88,6 +105,7 @@ int title_get_render(int *ink, int *cycles) {
 
 // options -------------------------------------------------------------------------
 static int      optionLives, optionSlowMusic, optionSel, optionCount;  // lines: lives, music, then replay if there is one
+static int      optionDamaged;      // "damaged" is written over the replay's "play"
 
 // Writes text in the large font at a column and row of cells, in paper and ink. The colour
 // codes are written on their own: paper 0 would end a formatted string.
@@ -106,6 +124,7 @@ static void format_time(char *text, int size, int minutes) {
 static void draw_options() {
     char text[32];
 
+    optionDamaged = 0;
     video_pixel_fill(48 * WIDTH, 48 * WIDTH);
     write_large(5, 6, optionSel == 0 ? "\x1\x0\x2\x6" : "\x1\x0\x2\x5", "Lives");
     snprintf(text, sizeof text, "< %d >", optionLives);
@@ -134,6 +153,7 @@ static void do_options_responder() {
     } else if (gameInput == KEY_ENTER && optionSel == 2) {
         if (!replay_start_playback()) {
             write_large(12, 10, "\x1\x0\x2\x2", "damaged");
+            optionDamaged = 1;
         }
     } else if (gameInput == KEY_DELETE && optionSel == 2) {
         replay_delete();
@@ -150,8 +170,21 @@ static void do_options_responder() {
     }
 }
 
+#define OPTIONS_HELP1   "Up/Down choose   Left/Right change"
+#define OPTIONS_HELP2   "Enter keep or play   Del erase replay   Esc cancel"
+
+// The bests, as the menu shows them.
+static void format_bests(char *items, char *done, int size) {
+    snprintf(items, size, "%d of %d items", gameConfigBestItems, level_item_count());
+    if (gameConfigBestTime < 0) {
+        snprintf(done, size, "not yet");
+    } else {
+        format_time(done, size, gameConfigBestTime);
+    }
+}
+
 static void do_options_init() {
-    char text[32];
+    char items[32], done[32];
 
     system_border(0x0);
     video_pixel_fill(0, WIDTH * HEIGHT);
@@ -159,23 +192,45 @@ static void do_options_init() {
 
     draw_options();
 
+    format_bests(items, done, sizeof items);
     write_large(5, 13, "\x1\x0\x2\x4", "Best");
-    snprintf(text, sizeof text, "%d of %d items", gameConfigBestItems, level_item_count());
-    write_large(12, 13, "\x1\x0\x2\x7", text);
+    write_large(12, 13, "\x1\x0\x2\x7", items);
     write_large(5, 16, "\x1\x0\x2\x4", "Done");
-    if (gameConfigBestTime < 0) {
-        snprintf(text, sizeof text, "not yet");
-    } else {
-        format_time(text, sizeof text, gameConfigBestTime);
-    }
-    write_large(12, 16, "\x1\x0\x2\x7", text);
+    write_large(12, 16, "\x1\x0\x2\x7", done);
 
-    video_write(168 * WIDTH + 8, "\x1\x0\x2\x3" "Up/Down choose   Left/Right change");
-    video_write(177 * WIDTH + 8, "\x1\x0\x2\x3" "Enter keep or play   Del erase replay   Esc cancel");
+    video_write(168 * WIDTH + 8, "\x1\x0\x2\x3" OPTIONS_HELP1);
+    video_write(177 * WIDTH + 8, "\x1\x0\x2\x3" OPTIONS_HELP2);
 
     audio_play(MUS_STOP);
     ticker = do_nothing;
     drawer = do_nothing;
+}
+
+int options_render() {
+    char text[32], items[32];
+
+    if (responder != do_options_responder) {
+        return 0;
+    }
+    hires_fill(0, 0, WIDTH, HEIGHT, 0x0);
+    hires_write_large(12 * 8, 1 * 8, 0x0, 0x5, "Options");
+    hires_write_large(5 * 8, 6 * 8, 0x0, optionSel == 0 ? 0x6 : 0x5, "Lives");
+    snprintf(text, sizeof text, "< %d >", optionLives);
+    hires_write_large(12 * 8, 6 * 8, 0x0, 0x7, text);
+    hires_write_large(5 * 8, 8 * 8, 0x0, optionSel == 1 ? 0x6 : 0x5, "Music");
+    hires_write_large(12 * 8, 8 * 8, 0x0, 0x7, optionSlowMusic ? "< slows >" : "< steady >");
+    if (optionCount > 2) {
+        hires_write_large(5 * 8, 10 * 8, 0x0, optionSel == 2 ? 0x6 : 0x5, "Replay");
+        hires_write_large(12 * 8, 10 * 8, 0x0, optionDamaged ? 0x2 : 0x7, optionDamaged ? "damaged" : "play");
+    }
+    format_bests(items, text, sizeof text);
+    hires_write_large(5 * 8, 13 * 8, 0x0, 0x4, "Best");
+    hires_write_large(12 * 8, 13 * 8, 0x0, 0x7, items);
+    hires_write_large(5 * 8, 16 * 8, 0x0, 0x4, "Done");
+    hires_write_large(12 * 8, 16 * 8, 0x0, 0x7, text);
+    hires_write(8, 168, 0x0, 0x3, OPTIONS_HELP1);
+    hires_write(8, 177, 0x0, 0x3, OPTIONS_HELP2);
+    return 1;
 }
 
 // The menu's state is set here, not in its init: a key can reach the responder first.
@@ -193,6 +248,7 @@ static void options_action() {
 // load game -----------------------------------------------------------------------
 static int      loadSlot;
 static SNAPSHOT loadSnapshot;
+static char     slotText[NUM_SLOTS][2][80];     // each slot's lines as last written
 
 static void draw_slots() {
     SAVE_INFO   info;
@@ -206,14 +262,15 @@ static void draw_slots() {
 
         video_write(row * WIDTH + 16, ink);
         if (savestate_get_info(slot, &info)) {
-            snprintf(text, sizeof text, "%d   %s", slot, level_get_name(info.room));
-            video_write(row * WIDTH + 16, text);
+            snprintf(slotText[slot - 1][0], sizeof text, "%d   %s", slot, level_get_name(info.room));
+            video_write(row * WIDTH + 16, slotText[slot - 1][0]);
             format_time(time, sizeof time, ((info.clock[1] % 12 + (info.clock[2] ? 12 : 0)) - 7) * 60 + info.clock[0]);
-            snprintf(text, sizeof text, "%d items   %s", info.items, time);
-            video_write((row + 9) * WIDTH + 32, text);
+            snprintf(slotText[slot - 1][1], sizeof text, "%d items   %s", info.items, time);
+            video_write((row + 9) * WIDTH + 32, slotText[slot - 1][1]);
         } else {
-            snprintf(text, sizeof text, "%d   %s", slot, savestate_exists(slot) ? "(damaged)" : "empty");
-            video_write(row * WIDTH + 16, text);
+            snprintf(slotText[slot - 1][0], sizeof text, "%d   %s", slot, savestate_exists(slot) ? "(damaged)" : "empty");
+            slotText[slot - 1][1][0] = '\0';
+            video_write(row * WIDTH + 16, slotText[slot - 1][0]);
         }
     }
 }
@@ -241,12 +298,32 @@ static void do_load_responder() {
     }
 }
 
+#define LOAD_HELP   "Up/Down choose   Enter load   Del erase   Esc back"
+
+int load_render() {
+    int slot;
+
+    if (responder != do_load_responder) {
+        return 0;
+    }
+    hires_fill(0, 0, WIDTH, HEIGHT, 0x0);
+    hires_write_large(10 * 8, 1 * 8, 0x0, 0x5, "Load game");
+    for (slot = 1; slot <= NUM_SLOTS; slot++) {
+        int row = 40 + (slot - 1) * 24, ink = slot == loadSlot ? 0x6 : 0x7;
+
+        hires_write(16, row, 0x0, ink, slotText[slot - 1][0]);
+        hires_write(32, row + 9, 0x0, ink, slotText[slot - 1][1]);
+    }
+    hires_write(8, 176, 0x0, 0x3, LOAD_HELP);
+    return 1;
+}
+
 static void do_load_init() {
     system_border(0x0);
     video_pixel_fill(0, WIDTH * HEIGHT);
     write_large(10, 1, "\x1\x0\x2\x5", "Load game");
     draw_slots();
-    video_write(176 * WIDTH + 8, "\x1\x0\x2\x3" "Up/Down choose   Enter load   Del erase   Esc back");
+    video_write(176 * WIDTH + 8, "\x1\x0\x2\x3" LOAD_HELP);
 
     audio_play(MUS_STOP);
     ticker = do_nothing;
@@ -279,6 +356,10 @@ static void do_title_init() {
 
     video_write_large(0, 0, "\x1\x0\x2\x4");
     video_write_large(0, 19 * 8, textTicker);
+    tickerX = 0;
+    tickerText = textTicker;
+    tickerPaper = 0x0;
+    tickerInk = 0x4;
     video_write(176 * WIDTH + (WIDTH - video_text_width(TITLE_KEYS)) / 2, "\x1\x0\x2\x5" TITLE_KEYS);
 
     textPos = 0;

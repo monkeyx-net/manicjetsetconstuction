@@ -134,6 +134,8 @@ int display_open(const char *title, int full, int scale) {
 #endif
     if (!window) return 0;
     renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_TARGETTEXTURE | SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    // No GPU, or the dummy video driver the checks use: draw in software.
+    if (!renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_TARGETTEXTURE | SDL_RENDERER_SOFTWARE);
     if (!renderer) return 0;
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     canvas = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, CANVAS_W, CANVAS_H);

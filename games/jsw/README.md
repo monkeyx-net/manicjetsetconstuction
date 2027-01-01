@@ -63,7 +63,7 @@ Hard fork of [fawtytoo/JetSetWilly](https://github.com/fawtytoo/JetSetWilly) by 
 | Sprite format | 32×32 px hi-res sprites from PNG (`willy.png`, `npcs.png`, `gameover.png`), `arrow.png`, `title.png` with `title_logo.png`, and `tiles.png` (a row per room, a 16×16 cell per tile slot; set pixels take the tile's ink, the rest its paper). Each sheet drawn in play has a JSON file beside it (`tiles.json` etc.) giving its cell size and drawing mode; see `engine/sheet.h`. Collisions use the 16×16 bitmaps in `levels.json` (16 rows of 16 bits) |
 | Room format | JSON (`levels.json`) — 60 rooms (tiles, exits, items, rope), NPCs, sprites, Willy's start |
 | Save format | Plain text key=value / CSV (`savestate_N.dat`, `gameconfig.dat`, `replay.dat`) |
-| Platforms | Linux (x64, arm64), macOS (arm64), Windows x64 (MSYS2 MINGW64), WebAssembly (Emscripten) |
+| Platforms | Linux (x64, arm64), macOS (arm64), Windows x64 (MSYS2 UCRT64), WebAssembly (Emscripten) |
 | Build | `make` (Linux/macOS), `make web` (Emscripten); CI via GitHub Actions |
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.
@@ -231,4 +231,4 @@ make sim
 make sim-check
 ```
 
-CI builds run on Ubuntu x64, Ubuntu arm64, macOS arm64, Windows x64 (MSYS2 MINGW64) and Emscripten via GitHub Actions on push to `main` or `master`.
+CI builds run on Ubuntu x64, Ubuntu arm64, macOS arm64, Windows x64 (MSYS2 UCRT64) and Emscripten via GitHub Actions on push to `main` or `master`.

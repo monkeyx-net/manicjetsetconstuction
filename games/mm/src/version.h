@@ -1,1 +1,1 @@
-#define BUILD       "v0.0.11  "__DATE__
+#define BUILD       "v0.0.12  "__DATE__

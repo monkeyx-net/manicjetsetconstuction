@@ -4,6 +4,12 @@
 
 ## Changelog
 
+### v0.0.12 (2027-01-01)
+
+#### Web
+
+- **Web version starts again** — it crashed just before the title screen in v0.0.11, because the title picture needed more stack than a browser allows.
+
 ### v0.0.11 (2027-01-01)
 
 First version built on the engine shared with Jet Set Willy.

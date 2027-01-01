@@ -75,7 +75,7 @@ void hires_open_fonts(void) {
 // Makes the title picture's textures from title.c's cells; after title_init.
 static void make_picture(void) {
     const u8 *bits, *cells;
-    Uint32    px[WIDTH * 72], ink[WIDTH * 72];
+    static Uint32 px[WIDTH * 72], ink[WIDTH * 72];    // too big for the web build's 64 KB stack
     int       i;
 
     if (picture || !title_get_picture(&bits, &cells)) return;

@@ -17,6 +17,7 @@
 
 #include "../src/misc.h"
 #include "../src/video.h"
+#include "../src/hires.h"
 #include "../src/game.h"
 #include "../src/gamedata.h"
 #include "../src/savestate.h"
@@ -30,14 +31,11 @@ int             game_input = KEY_NONE;
 int             video_sync = 0;
 const COLOUR   *sys_border = &video_colour[0];
 
-static u8       screen[WIDTH * HEIGHT];
 static int      keys;
 
 void do_nothing(void) {}
 void do_quit(void) {}
 
-void system_set_pixel(int point, int index) { screen[point] = (u8)index; }
-void system_blit_surface(void *src, int x, int y) { (void)src; (void)x; (void)y; }
 void system_border(int index) { (void)index; }
 int  system_poll_key(int key) { return key >= 0 && key < 32 && (keys >> key) & 1; }
 // as main.c does: a replay's keys while it plays
@@ -248,11 +246,7 @@ int main(void) {
     enter_scratch_dir();
 
     TTF_Init();
-    video_set_font(VIDEO_FONT_SMALL,       TTF_OpenFont("gfx/fonts/pixeldroidConsoleRegular.otf", 20));
-    video_set_font(VIDEO_FONT_LARGE,       TTF_OpenFont("gfx/fonts/PressStart2P_400Regular.ttf", 9));
-    video_set_font(VIDEO_FONT_TITLE,       TTF_OpenFont("gfx/fonts/MANICMINER-Regular.otf", 14));
-    video_set_font(VIDEO_FONT_EXTRA_LARGE, TTF_OpenFont("gfx/fonts/MANICMINER-Regular.otf", 40));
-    video_init();
+    hires_open_fonts();
     title_init();
     if (!game_data_load("levels.json")) {
         fprintf(stderr, "roundtrip: levels.json: %s\n", game_data_error());

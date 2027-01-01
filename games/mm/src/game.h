@@ -256,7 +256,6 @@ void npcs_get_render_data(NPC_RENDER out[8]);
 
 void do_solar_powered_generator_drawer(void);
 
-void title_screen_copy(void);
 int  title_get_picture(const u8 **pixels, const u8 **colour);
 
 #endif 

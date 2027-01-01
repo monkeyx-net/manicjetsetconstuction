@@ -42,11 +42,9 @@ void audio_drawer(void) {
     if (now - last < 150) return;
     last = now;
     if (cur >= 0) {
-        video_draw_piano_key(KEYBOARD + keys[cur].pos, keys[cur].shape, keys[cur].ink_off);
         keys_drawn |= 1 << cur;
     }
     cur = (cur + 1) % N_KEYS;
-    video_draw_piano_key(KEYBOARD + keys[cur].pos, keys[cur].shape, keys[cur].ink_on);
     keys_drawn |= 1 << cur;
     key_lit = cur;
 }

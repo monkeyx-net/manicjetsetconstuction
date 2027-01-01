@@ -1,5 +1,4 @@
 #include "misc.h"
-#include "video.h"
 #include "game.h"
 #include "audio.h"
 
@@ -11,10 +10,8 @@ static u8 lives_ink(void) {
     return lives_level > 0 ? lives_level >> 1 : 0;
 }
 
-// The hi-res renderer draws the fade (see lives_get_colours). The low-res fills recolour the
-// title picture that shows through The Final Barrier's void tiles.
+// The hi-res renderer draws the fade (see lives_get_colours).
 static void do_lives_drawer() {
-    video_level_ink_fill(lives_ink());
     game_extra_life();
     game_draw_air();
 }
@@ -42,7 +39,6 @@ static void do_lives_ticker() {
 static void do_lives_init() {
     game_lives--;
     lives_level = 15;
-    video_level_paper_fill(0x0);
     system_border(0x0);
     audio_sfx(SFX_DIE);
     ticker = do_lives_ticker;

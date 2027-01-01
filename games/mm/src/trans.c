@@ -1,5 +1,4 @@
 #include "common.h"
-#include "video.h"
 #include "game.h"
 #include "audio.h"
 
@@ -21,17 +20,11 @@ int trans_get_colours(u8 *paper, u8 *ink) {
     return 1;
 }
 
-// The hi-res renderer draws the colour cycle (see trans_get_colours). The low-res fills
-// recolour the title picture that shows through The Final Barrier's void tiles.
+// The hi-res renderer draws the colour cycle (see trans_get_colours).
 static void do_trans_drawer() {
     if (game_demo == 0) {
         game_draw_air();
         game_extra_life();
-    }
-
-    if (trans_level > 0) {
-        video_level_paper_fill(trans_level >> 3);
-        video_level_ink_fill(trans_level & 0x7);
     }
 }
 

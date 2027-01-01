@@ -64,8 +64,6 @@ int timer_update(TIMER *);
 int sprite_pixels(int pos, const u16 *line, int mirror, int pixel[16 * 16]);
 
 void system_border(int);
-void system_set_pixel(int, int);
-void system_blit_surface(void *, int, int);
 int system_poll_key(int);
 int system_is_key(int);
 

@@ -12,24 +12,9 @@ static int      gameover_active;
 static u8       game_colors[4];
 static u8       over_colors[4];
 
-// Renders the colour-cycling "Game Over" text after the boot animation completes.
+// Marks game over as on screen, for gameover_render_text, which draws the colour-cycling
+// "Game Over" once the boot is down.
 static void do_gameover_drawer() {
-    if (boot_ticks < 96) {
-        return;
-    }
-
-    {
-        static const char * const gl[4] = {"G ", "a ", "m ", "e"};
-        int x = 7 * 8;
-        for (int i = 0; i < 4; i++)
-            x = video_write_f(48, x, game_colors[i], gl[i], VIDEO_FONT_LARGE);
-    }
-    {
-        static const char * const ol[4] = {"O ", "v ", "e ", "r"};
-        int x = 18 * 8;
-        for (int i = 0; i < 4; i++)
-            x = video_write_f(48, x, over_colors[i], ol[i], VIDEO_FONT_LARGE);
-    }
 }
 
 // The playfield at game over: cleared to black, with "Game Over" once the boot is down.
@@ -64,7 +49,6 @@ static void do_gameover_ticker() {
 
 static void do_gameover_init() {
     game_check_high_score();
-    video_pixel_fill(0, 128 * WIDTH, 0x0);
     boot_ticks = 0;
     gameover_active = 1;
     audio_play(MUS_STOP);

@@ -19,7 +19,7 @@ LDFLAGS ?= $(SDL2_LIBS) $(TTF_LIBS) -lSDL2_image -lSDL2_mixer -lm
 SRC = src
 O ?= linux
 
-OBJS = $(O)/main.o $(O)/video.o $(O)/loader.o $(O)/title.o $(O)/audio.o $(O)/miner.o $(O)/levels.o $(O)/game.o $(O)/portal.o $(O)/trans.o $(O)/gameover.o $(O)/npcs.o $(O)/victory.o $(O)/lives.o $(O)/solar_powered_generator.o $(O)/misc.o $(O)/savestate.o $(O)/replay.o $(O)/gamedata.o $(O)/hires.o $(O)/collision.o
+OBJS = $(O)/main.o $(O)/loader.o $(O)/title.o $(O)/audio.o $(O)/miner.o $(O)/levels.o $(O)/game.o $(O)/portal.o $(O)/trans.o $(O)/gameover.o $(O)/npcs.o $(O)/victory.o $(O)/lives.o $(O)/solar_powered_generator.o $(O)/misc.o $(O)/savestate.o $(O)/replay.o $(O)/gamedata.o $(O)/hires.o $(O)/collision.o
 
 BUILD = -DVERSION_HEADER
 

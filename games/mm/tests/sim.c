@@ -27,9 +27,9 @@
 #include "../src/game.h"
 #include "../src/gamedata.h"
 #include "assets.h"
+#include "../src/hires.h"
 #ifdef RENDER
 #include "display.h"
-#include "../src/hires.h"
 #include "../src/replay.h"
 #endif
 
@@ -41,15 +41,12 @@ int             game_input = KEY_NONE;
 int             video_sync = 0;
 const COLOUR   *sys_border = &video_colour[0];
 
-static u8       screen[WIDTH * HEIGHT];
 static int      keys;
 static int      border;
 
 void do_nothing(void) {}
 void do_quit(void) {}
 
-void system_set_pixel(int point, int index) { screen[point] = (u8)index; }
-void system_blit_surface(void *src, int x, int y) { (void)src; (void)x; (void)y; }
 void system_border(int index) { border = index; }
 int  system_poll_key(int key) { return key >= 0 && key < 32 && (keys >> key) & 1; }
 int  system_is_key(int key) { return system_poll_key(key); }
@@ -312,12 +309,9 @@ int main(int argc, char *argv[]) {
     TTF_Init();
 #ifdef RENDER
     hires_init();
+#else
+    hires_open_fonts();
 #endif
-    video_set_font(VIDEO_FONT_SMALL,       TTF_OpenFont("gfx/fonts/pixeldroidConsoleRegular.otf", 20));
-    video_set_font(VIDEO_FONT_LARGE,       TTF_OpenFont("gfx/fonts/PressStart2P_400Regular.ttf", 9));
-    video_set_font(VIDEO_FONT_TITLE,       TTF_OpenFont("gfx/fonts/MANICMINER-Regular.otf", 14));
-    video_set_font(VIDEO_FONT_EXTRA_LARGE, TTF_OpenFont("gfx/fonts/MANICMINER-Regular.otf", 40));
-    video_init();
     title_init();
     if (!game_data_load("levels.json")) {
         fprintf(stderr, "sim: levels.json: %s\n", game_data_error());

@@ -10,7 +10,7 @@
 #include "text.h"
 
 // The playfield at 512×256, drawn on the canvas from the sheets in gfx/sprites/ (each with a
-// JSON file beside it, see engine/sheet.h), over the low-res screen's status bar. While the
+// JSON file beside it, see engine/sheet.h), above the status bar. While the
 // miner dies or between levels everything is drawn in the effect's paper and ink colours
 // (lives_get_colours, trans_get_colours).
 
@@ -25,7 +25,7 @@ static int          lives_seq_tick = 0;
 static FONT        *fps_font;
 static FONT        *font[VIDEO_FONT_COUNT];
 
-// The game's fonts as video.c has them (opened in main.c), each drawn at twice the size.
+// The game's fonts, each drawn at twice the size.
 static const struct { const char *path; int size; } font_file[VIDEO_FONT_COUNT] = {
     {"gfx/fonts/pixeldroidConsoleRegular.otf", 20},
     {"gfx/fonts/PressStart2P_400Regular.ttf", 9},
@@ -60,6 +60,14 @@ void hires_init(void) {
     for (i = 0; i < HR_SHEETS; i++)
         sheet[i] = sheet_load(paths[i]);
     fps_font = text_open("gfx/fonts/pixeldroidConsoleRegular.otf", 32, TEXT_SMOOTH);
+    hires_open_fonts();
+}
+
+// Opens the game's fonts. They need no window: the layout (the title ticker's length) measures
+// text with them, so the tests open them on their own.
+void hires_open_fonts(void) {
+    int i;
+
     for (i = 0; i < VIDEO_FONT_COUNT; i++)
         font[i] = text_open(font_file[i].path, font_file[i].size, TEXT_SHARP);
 }
@@ -106,7 +114,7 @@ void hires_draw_picture(int fx, u8 paper, u8 ink) {
     SDL_RenderCopy(display_renderer(), picture_ink, NULL, &to);
 }
 
-// A piano key of the title's keyboard at low-res pixel pos, as video_draw_piano_key draws it.
+// A piano key of the title's keyboard at low-res pixel pos.
 void hires_draw_piano_key(int pos, int note, int ink) {
     sheet_draw(sheet[HR_PIANO], note, pos % WIDTH * 2, pos / WIDTH * 2, colour((u8)ink), SHEET_SOLID);
 }
@@ -129,8 +137,16 @@ int hires_text_height(VIDEO_FONT f) {
     return font[f] ? text_height(font[f]) : 0;
 }
 
-// The title's ticker as video_ticker writes it: each piece from x on, stopping past the
-// right edge.
+// The title's ticker: each piece from x on, stopping past the right edge.
+// The ticker's width: it has scrolled off once x is below minus this.
+int hires_ticker_width(const TICKER_SEG *segs) {
+    int w = 0;
+
+    for ( ; segs->text; segs++)
+        w += hires_text_width(segs->text, VIDEO_FONT_LARGE);
+    return w;
+}
+
 void hires_ticker(const TICKER_SEG *segs, int x, int y) {
     for ( ; segs->text && x < WIDTH; segs++) {
         int w = hires_text_width(segs->text, VIDEO_FONT_LARGE);
@@ -184,7 +200,7 @@ void hires_quit(void) {
 // rows) in paper and ink from its gfx slot in tiles.png (a row per level), and the rest in
 // bg. Slot -1 is a blank tile. A conveyor's low-res rows 0 and 2 scroll 4 px per phase in
 // opposite directions. On The Final Barrier void tiles are left clear, to show the title
-// picture in the low-res screen beneath.
+// picture drawn beneath.
 static void draw_tiles(int fx, u8 fx_paper, u8 fx_ink) {
     SDL_Color   bg = colour(fx ? fx_paper : level_get_bg());
     int         pass, i, k, step = 4 * level_conveyor_phase();

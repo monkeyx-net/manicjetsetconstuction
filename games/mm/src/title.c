@@ -99,11 +99,6 @@ int title_get_picture(const u8 **pixels, const u8 **colour) {
     return title_pixels && title_colour;
 }
 
-void title_screen_copy() {
-    video_copy_bytes(title_pixels);
-    video_copy_colour(title_colour, 0, 256 + 32);
-}
-
 static void do_start_game() {
     game_draw_hud();
     game_reset();
@@ -124,8 +119,6 @@ static void do_title_ticker() {
 
 static void do_title_drawer() {
     audio_drawer();
-    video_pixel_fill(160 * WIDTH, 16 * WIDTH, 0x0);
-    video_ticker(ticker_bugbyte, text_pos, 160);
 }
 
 // Draws the full title screen: backdrop, coloured title font, pianist keyboard animation,
@@ -166,45 +159,10 @@ static void title_render(void) {
 
 static void do_title_init() {
     game_config_save();
-    title_screen_copy();
-    video_pixel_fill(72 * WIDTH, 72 * WIDTH, 0xa);
-    video_pixel_fill(144 * WIDTH, 48 * WIDTH, 0x0);
-
-    {
-        for (int r = 0; r < 16; r++)
-            video_pixel_fill((82 + r) * WIDTH, 160, C_MID_RED);
-        int x = (160 - video_text_width_f("manic miner", VIDEO_FONT_TITLE)) / 2;
-        x = video_write_f(82, x, C_WHITE, "m", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_YELLOW, "a", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_GREEN, "n", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_LIGHT_BLUE, "i", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_MAGENTA, "c", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_MAGENTA, " ", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_WHITE, "m", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_MAGENTA, "i", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_RED, "n", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_YELLOW, "e", VIDEO_FONT_TITLE);
-        x = video_write_f(82, x, C_GREEN, "r", VIDEO_FONT_TITLE);
-    }
-
-    video_write(80 * WIDTH + 19 * 8, C_BLACK, "Starring...", VIDEO_FONT_SMALL);
-    video_write(88 * WIDTH + 19 * 8, C_YELLOW, "Miner Willy", VIDEO_FONT_SMALL);
-
-    {
-        int x = video_write_f(118, 6 * 8, C_BLACK, "PRESS ", VIDEO_FONT_LARGE);
-        x = video_write_f(118, x, C_YELLOW, "ENTER", VIDEO_FONT_LARGE);
-        video_write_f(118, x, C_BLACK, " TO START", VIDEO_FONT_LARGE);
-    }
-
-    {
-        video_pixel_fill(KEYBOARD, 16 * WIDTH, C_BLACK);
-        for (int k = 0; k < (int)(sizeof kbd); k++)
-            video_draw_piano_key(KEYBOARD + 4 + k * 8, kbd[k], C_WHITE);
-        audio_keys_cleared();
-    }
+    audio_keys_cleared();
 
     text_pos = WIDTH;
-    text_end = -video_ticker_width(ticker_bugbyte);
+    text_end = -hires_ticker_width(ticker_bugbyte);
 
     miner_set_seq(7, 8);
 
@@ -225,24 +183,7 @@ static int hi_scores_drawn;     // the page last drawn
 
 // Draws one page of per-level high scores; each key press shows the next page.
 static void draw_hi_scores(void) {
-    int first = hi_scores_page * HI_SCORES_PER_PAGE;
-
     hi_scores_drawn = hi_scores_page;
-    video_pixel_fill(0, WIDTH * HEIGHT, 0);
-    video_write_f(0, 6 * 8, C_YELLOW, "HIGH SCORES", VIDEO_FONT_LARGE);
-    for (int i = first; i < num_levels && i < first + HI_SCORES_PER_PAGE; i++) {
-        int row   = (10 + (i - first) * 8) * WIDTH;
-        int score = game_get_level_hi_score(i);
-        u8  ink   = (i % 2 == 0) ? C_WHITE : C_LIGHT_BLUE;
-        char buf[68];
-        snprintf(buf, sizeof(buf), "%2d %s", i + 1, level_get_name(i));
-        video_write(row, ink, buf, VIDEO_FONT_SMALL);
-        char sbuf[16];
-        snprintf(sbuf, sizeof(sbuf), "%6d", score);
-        video_write(row + 200, ink, sbuf, VIDEO_FONT_SMALL);
-    }
-    video_write(172 * WIDTH, C_RED, first + HI_SCORES_PER_PAGE < num_levels ?
-                "PRESS ANY KEY FOR MORE" : "PRESS ANY KEY TO RETURN", VIDEO_FONT_SMALL);
 }
 
 static void hi_scores_render(void) {
@@ -276,10 +217,7 @@ static char slot_text[NUM_SLOTS][128];     // each slot's line and ink as last d
 static u8   slot_ink[NUM_SLOTS];
 
 static void draw_save_load_slots() {
-    video_pixel_fill(32 * WIDTH, 80 * WIDTH, 0);
-
     for (int i = 1; i <= NUM_SLOTS; i++) {
-        int row = (32 + (i - 1) * 16) * WIDTH;
         SAVE_INFO info;
         char text[128];
         int exists = savestate_get_info(i, &info);
@@ -288,12 +226,10 @@ static void draw_save_load_slots() {
         if (exists) {
             snprintf(text, sizeof(text), "%sSLOT %d  LEVEL:%02d L:%d",
                 sel ? ">" : " ", i, info.level, info.lives);
-            video_write_f(row / WIDTH, 8, sel ? C_YELLOW : C_WHITE, text, VIDEO_FONT_LARGE);
             slot_ink[i - 1] = sel ? C_YELLOW : C_WHITE;
         } else {
             snprintf(text, sizeof(text), "%sSLOT %d  ---  EMPTY  ---",
                 sel ? ">" : " ", i);
-            video_write_f(row / WIDTH, 8, sel ? C_LIGHT_BLUE : C_MAGENTA, text, VIDEO_FONT_LARGE);
             slot_ink[i - 1] = sel ? C_LIGHT_BLUE : C_MAGENTA;
         }
         memcpy(slot_text[i - 1], text, sizeof text);
@@ -302,15 +238,7 @@ static void draw_save_load_slots() {
 
 static void do_save_load_init() {
     save_load_sel = 1;
-    video_pixel_fill(0, WIDTH * HEIGHT, 0);
-    video_write_f(8, 92, C_YELLOW, "LOAD GAME", VIDEO_FONT_LARGE);
     draw_save_load_slots();
-    video_write(112 * WIDTH + 4, C_MAGENTA, "UP/DOWN = SELECT SLOT", VIDEO_FONT_SMALL);
-    {
-        int x = video_write(120 * WIDTH + 4, C_WHITE, "ENTER=LOAD  ", VIDEO_FONT_SMALL);
-        x = video_write(120 * WIDTH + x, C_RED, "DEL=ERASE  ", VIDEO_FONT_SMALL);
-        video_write(120 * WIDTH + x, C_WHITE, "ESC=BACK", VIDEO_FONT_SMALL);
-    }
     ticker = do_nothing;
     drawer = do_nothing;
 }
@@ -368,40 +296,6 @@ typedef enum { OPT_LIVES, OPT_LEVEL, OPT_FPS, OPT_PLAY_REPLAY, OPT_DELETE_REPLAY
 static OPTION option_items[5];
 static int option_item_count = 0;
 
-static void draw_options_items() {
-    video_pixel_fill(48 * WIDTH, 96 * WIDTH, 0);
-
-    char buf[128];
-
-    snprintf(buf, sizeof(buf), "LIVES:  %d", option_lives);
-    video_write_f(48, 16, option_sel == 0 ? C_YELLOW : C_WHITE, buf, VIDEO_FONT_LARGE);
-
-    snprintf(buf, sizeof(buf), "LEVEL: %02d", option_level);
-    video_write_f(64, 16, option_sel == 1 ? C_YELLOW : C_WHITE, buf, VIDEO_FONT_LARGE);
-
-    snprintf(buf, sizeof(buf), "%s", level_get_name(option_level));
-    video_write_f(80, 24, C_LIGHT_BLUE, buf, VIDEO_FONT_LARGE);
-
-    for (int i = 2; i < option_item_count; i++) {
-        int row = 96 + (i - 2) * 16;
-        int s = (option_sel == i);
-        switch (option_items[i]) {
-          case OPT_FPS:
-            video_write_f(row, 16, s ? C_YELLOW : C_WHITE,
-                          game_config_show_fps ? "FPS: ON " : "FPS: OFF", VIDEO_FONT_LARGE);
-            break;
-          case OPT_PLAY_REPLAY:
-            video_write_f(row, 16, s ? C_YELLOW : C_WHITE, "PLAY REPLAY", VIDEO_FONT_LARGE);
-            break;
-          case OPT_DELETE_REPLAY:
-            video_write_f(row, 16, s ? C_RED : C_MAGENTA, "DELETE REPLAY", VIDEO_FONT_LARGE);
-            break;
-          default:
-            break;
-        }
-    }
-}
-
 static void options_render(void) {
     char buf[128];
 
@@ -446,14 +340,6 @@ static void do_options_init() {
     if (replay_has_buffer()) option_items[option_item_count++] = OPT_PLAY_REPLAY;
     if (replay_exists())    option_items[option_item_count++] = OPT_DELETE_REPLAY;
 
-    video_pixel_fill(0, WIDTH * HEIGHT, 0);
-    video_write_f(16, (WIDTH - 7 * 8) / 2, C_YELLOW, "OPTIONS", VIDEO_FONT_LARGE);
-
-    draw_options_items();
-
-    video_write(152 * WIDTH + 4, C_MAGENTA, "LEFT/RIGHT = CHANGE VALUE", VIDEO_FONT_SMALL);
-    video_write(161 * WIDTH + 4, C_MAGENTA, "UP/DOWN = SWITCH SETTING", VIDEO_FONT_SMALL);
-    video_write(170 * WIDTH + 4, C_WHITE, "ENTER = OK   ESC = CANCEL", VIDEO_FONT_SMALL);
 
     ticker = do_nothing;
     drawer = do_nothing;
@@ -465,25 +351,20 @@ static void do_options_responder() {
     if (game_input == KEY_UP || game_input == KEY_DOWN) {
         if (game_input == KEY_UP) option_sel = (option_sel - 1 + max_sel + 1) % (max_sel + 1);
         else option_sel = (option_sel + 1) % (max_sel + 1);
-        draw_options_items();
     } else if (game_input == KEY_LEFT || game_input == KEY_RIGHT) {
         if (option_sel == 0) {
             option_lives = (game_input == KEY_LEFT) ? (option_lives > 1 ? option_lives - 1 : 1) : (option_lives < 9 ? option_lives + 1 : 9);
-            draw_options_items();
         } else if (option_sel == 1) {
             option_level = (game_input == KEY_LEFT) ? (option_level > 0 ? option_level - 1 : 0) : (option_level < num_levels - 1 ? option_level + 1 : num_levels - 1);
-            draw_options_items();
         } else if (option_items[option_sel] == OPT_FPS) {
             game_config_show_fps ^= 1;
             game_config_save();
-            draw_options_items();
         }
     } else if (game_input == KEY_ENTER) {
         OPTION item = option_items[option_sel];
         if (item == OPT_FPS) {
             game_config_show_fps ^= 1;
             game_config_save();
-            draw_options_items();
         } else if (item == OPT_PLAY_REPLAY) {
             replay_start_playback();
         } else if (item == OPT_DELETE_REPLAY) {

@@ -82,7 +82,6 @@ void replay_start_playback(void) {
     game_demo = 0;
     game_reset();
     savestate_start(&start);
-    video_pixel_fill(0, WIDTH * HEIGHT, 0);
     game_draw_hud();
     replay_mode = REPLAY_PLAYING;
     play_tick = 0;
@@ -93,23 +92,15 @@ void replay_start_playback(void) {
 static int osd_red;     // "REC" was last written in red, not black
 
 void replay_draw_osd(void) {
-    static int prev_mode  = REPLAY_NONE;
     static int osd_counter = 0;
 
     if (replay_mode == REPLAY_RECORDING) {
-        u8 ink = ((osd_counter / 25) % 2 == 0) ? C_RED : C_BLACK;
-        video_write_f(SCORE / WIDTH, 112, ink, "REC", VIDEO_FONT_LARGE);
-        osd_red = ink == C_RED;
+        osd_red = (osd_counter / 25) % 2 == 0;
         osd_counter++;
     } else {
-        if (prev_mode != REPLAY_NONE) {
-            video_write_f(SCORE / WIDTH, 112, C_BLACK, "REC", VIDEO_FONT_LARGE);
-            osd_red = 0;
-        }
+        osd_red = 0;
         osd_counter = 0;
     }
-
-    prev_mode = replay_mode;
 }
 
 void replay_render_osd(void) {

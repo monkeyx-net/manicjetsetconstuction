@@ -11,7 +11,6 @@
 
 static void do_game_drawer(void);
 
-#define AIR     139 * WIDTH + 28
 
 static int      game_music = MUS_PLAY;
 
@@ -79,9 +78,7 @@ void game_draw_save_osd(void) {
     if (save_flash_timer >= 0) {
         char buf[8];
         snprintf(buf, sizeof(buf), "SAVE%d", save_flash_slot);
-        u8 ink = (save_flash_timer > 0) ? C_RED : C_BLACK;
-        video_write_f(SCORE / WIDTH, 112, ink, buf, VIDEO_FONT_LARGE);
-        save_flash_red = ink == C_RED;
+        save_flash_red = save_flash_timer > 0;
         if (save_flash_timer == 0) save_flash_timer = -1;
         else save_flash_timer--;
     }
@@ -105,15 +102,8 @@ void game_set_scores(int score, int hiscore) {
     game_draw_hi_score();
 }
 
-// Draws the static HUD below the level: the level-name strip background, the air bar
-// label and the High/Score labels.
+// Clears the HUD below the level: the scores as drawn and the SAVEn mark.
 void game_draw_hud(void) {
-    int x;
-    video_pixel_fill(127 * WIDTH, 18 * WIDTH, 0x7);
-    video_pixel_fill(145 * WIDTH, 47 * WIDTH, C_BLACK);
-    video_write(130 * WIDTH + 3, C_BLUE, "AIR", VIDEO_FONT_SMALL);
-    x = video_write_f(SCORE / WIDTH, 4, C_YELLOW, "High ....0      ", VIDEO_FONT_LARGE);
-    video_write_f(SCORE / WIDTH, x, C_ORANGE, "Score ....0", VIDEO_FONT_LARGE);
     memcpy(score_text, "....0", sizeof score_text);
     memcpy(hi_text, "....0", sizeof hi_text);
     save_flash_red = 0;
@@ -121,7 +111,6 @@ void game_draw_hud(void) {
 
 static void do_draw_air() {
     game_air_old--;
-    video_air_bar(AIR + game_air_old, 0x7);
     if (game_air_old == ((game_air + 7) / 8)) {
         game_draw_air = do_nothing;
     }
@@ -137,37 +126,27 @@ void game_reduce_air(int amount) {
     }
 }
 
-static void draw_score(int pos, int x, int score, u8 ink, char *drawn) {
+static void draw_score(int score, char *drawn) {
     int  digit = 5, i = 4;
     char text[6] = "....0";
-    int  row = pos / WIDTH;
-    int  w, h, r;
 
     while (digit-- && score) {
         text[i--] = '0' + (score % 10);
         score /= 10;
     }
 
-    w = video_text_width_f(text, VIDEO_FONT_LARGE);
-    h = video_text_height_f(VIDEO_FONT_LARGE);
-    for (r = 0; r < h; r++)
-        video_pixel_fill(row * WIDTH + x + r * WIDTH, w, C_BLACK);
-
-    video_write_f(row, x, ink, text, VIDEO_FONT_LARGE);
     memcpy(drawn, text, sizeof text);
 }
 
 void game_draw_score() {
-    int x = 4 + video_text_width_f("High ....0      Score ", VIDEO_FONT_LARGE);
-    draw_score(SCORE, x, game_score, C_ORANGE, score_text);
+    draw_score(game_score, score_text);
 }
 
 void game_draw_hi_score() {
-    int x = 4 + video_text_width_f("High ", VIDEO_FONT_LARGE);
-    draw_score(SCORE, x, game_hi_score, C_YELLOW, hi_text);
+    draw_score(game_hi_score, hi_text);
 }
 
-// The status bar as the low-res screen has it, from row 122 (the name strip's top rows are
+// The status bar as last drawn, from row 122 (the name strip's top rows are
 // under the playfield): the HUD, the room name, the air bar, the scores, REC and SAVEn.
 void game_render_status(void) {
     const char *name = level_drawn_name();
@@ -321,7 +300,6 @@ void game_pause(int paused) {
 // Initialises all level subsystems, fills the air bar, sets the frame timer,
 // and applies any pending save-state restore after level_init has run.
 static void do_game_init() {
-    int x;
     level_init();
     npcs_init();
     portal_init();
@@ -335,9 +313,6 @@ static void do_game_init() {
         solar_powered_generator_drawer = do_solar_powered_generator_drawer;
     } else {
         solar_powered_generator_drawer = do_nothing;
-    }
-    for (x = 0; x < 224; x++) {
-        video_air_bar(AIR + x, x < 48 ? 0x2 : 0x4);
     }
     game_air_old = 224;
     game_air = air_data[game_level] * 8;

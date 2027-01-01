@@ -21,16 +21,6 @@
 #include "loop.h"
 #include "display.h"
 
-static TTF_Font *open_font(const char *path, int size) {
-    TTF_Font *font = TTF_OpenFont(path, size);
-    if (!font) asset_problem("Cannot load %s: %s", path, TTF_GetError());
-    return font;
-}
-
-static SDL_Renderer         *sdl_renderer;
-static SDL_Texture          *sdl_texture;
-static SDL_Surface          *sdl_surface;
-
 const COLOUR                *sys_border = &video_colour[0];
 
 static int                  game_running   = 1;
@@ -104,27 +94,6 @@ static int system_get_event() {
     return 1;
 }
 
-// The streaming texture is ARGB8888, so each pixel is one Uint32 taken from a palette
-// built once at start-up; sys_pixels/sys_pitch32 are refreshed on every texture lock.
-static Uint32               sys_palette[16];
-static Uint32              *sys_pixels;
-static int                  sys_pitch32;
-
-static void system_init_palette(void) {
-    for (int i = 0; i < 16; i++)
-        sys_palette[i] = 0xff000000u | ((Uint32)video_colour[i].r << 16) |
-                         ((Uint32)video_colour[i].g << 8) | video_colour[i].b;
-}
-
-void system_set_pixel(int point, int index) {
-    sys_pixels[(unsigned)point / WIDTH * sys_pitch32 + (unsigned)point % WIDTH] = sys_palette[index];
-}
-
-void system_blit_surface(void *src, int dst_x, int dst_y) {
-    SDL_Rect dst = {dst_x, dst_y, 0, 0};
-    SDL_BlitSurface((SDL_Surface *)src, NULL, sdl_surface, &dst);
-}
-
 void system_border(int index) {
     sys_border = &video_colour[index];
 }
@@ -185,10 +154,6 @@ static void main_loop_iteration(void) {
         return;
     }
 
-    SDL_LockTextureToSurface(sdl_texture, NULL, &sdl_surface);
-    sys_pixels  = (Uint32 *)sdl_surface->pixels;
-    sys_pitch32 = sdl_surface->pitch / 4;
-
     while (frame--) {
         action();
 
@@ -207,8 +172,6 @@ static void main_loop_iteration(void) {
         video_sync = 0;
         if (screenshot_path && screenshot_frames > 0) screenshot_frames--;
     }
-
-    SDL_UnlockTexture(sdl_texture);
 
     display_begin();
     hires_render();
@@ -263,15 +226,6 @@ int main(int argc, char *argv[]) {
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | (no_sticks ? 0 : SDL_INIT_GAMECONTROLLER));
     TTF_Init();
 
-    TTF_Font *font_small      = open_font("gfx/fonts/pixeldroidConsoleRegular.otf", 20);
-    TTF_Font *font_large      = open_font("gfx/fonts/PressStart2P_400Regular.ttf", 9);
-    TTF_Font *font_title      = open_font("gfx/fonts/MANICMINER-Regular.otf", 14);
-    TTF_Font *font_extra_large = open_font("gfx/fonts/MANICMINER-Regular.otf", 40);
-    video_set_font(VIDEO_FONT_SMALL,       font_small);
-    video_set_font(VIDEO_FONT_LARGE,       font_large);
-    video_set_font(VIDEO_FONT_TITLE,       font_title);
-    video_set_font(VIDEO_FONT_EXTRA_LARGE, font_extra_large);
-
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 #ifdef __EMSCRIPTEN__
     SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
@@ -282,12 +236,8 @@ int main(int argc, char *argv[]) {
         SDL_Log("Cannot open a window: %s", SDL_GetError());
         return 1;
     }
-    sdl_renderer = display_renderer();
-    sdl_texture = SDL_CreateTexture(sdl_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, WIDTH, HEIGHT);
 
     IMG_Init(IMG_INIT_PNG);
-    system_init_palette();
-    video_init();
     title_init();
     hires_init();
     audio_init();
@@ -313,14 +263,8 @@ int main(int argc, char *argv[]) {
     input_quit();
     audio_quit();
     hires_quit();
-    video_quit();
     IMG_Quit();
-    TTF_CloseFont(font_small);
-    TTF_CloseFont(font_large);
-    TTF_CloseFont(font_title);
-    TTF_CloseFont(font_extra_large);
     TTF_Quit();
-    SDL_DestroyTexture(sdl_texture);
     display_close();
 
     SDL_Quit();

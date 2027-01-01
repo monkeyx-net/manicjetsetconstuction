@@ -1,6 +1,5 @@
 #include <string.h>
 #include "misc.h"
-#include "video.h"
 #include "game.h"
 
 #define TILE1   369
@@ -310,13 +309,6 @@ void level_init() {
     }
     level_item_total = level_item_count;
 
-    // The playfield is drawn by the hi-res renderer. The low-res layer beneath only shows
-    // through The Final Barrier's void tiles, where it holds the title picture.
-    video_pixel_fill(0, 128 * WIDTH, C_BLACK);
-    if (game_level == TWENTY) {
-        title_screen_copy();
-    }
-
     do_wall = do_nothing;
 
     level_bg = level->info[0].colour >> 4;
@@ -325,8 +317,6 @@ void level_init() {
 
     kong_fallen = 0;
 
-    video_pixel_fill(122 * WIDTH, video_text_height_f(VIDEO_FONT_SMALL) * WIDTH, 0x7);
-    video_write(122 * WIDTH + (WIDTH - video_text_width_f(level->name, VIDEO_FONT_SMALL)) / 2, C_BLACK, level->name, VIDEO_FONT_SMALL);
     level_name_drawn = level->name;
 }
 

@@ -1,3 +1,5 @@
+#ifndef VIDEO_H
+#define VIDEO_H
 #include <SDL.h>
 
 // Per-pixel flag in the low-res pixel buffer: the pixel is ink rather than paper. Set by the
@@ -40,3 +42,5 @@ void video_set_font(VIDEO_FONT which, void *f);
 void *video_get_font(VIDEO_FONT which);
 void video_ticker(const TICKER_SEG *, int, int);
 int  video_ticker_width(const TICKER_SEG *);
+
+#endif

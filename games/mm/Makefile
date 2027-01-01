@@ -89,7 +89,7 @@ web:	webdir $(WEBOBJS) engine-web
 	cp levels.json $(W)/levels.json
 	cp gfx/sprites/tiles.png $(W)/tiles.png
 
-$(WO)/loader.o:
+$(WO)/loader.o:	$(SRC)/loader.c
 	$(EMCC) $(WEBCFLAGS) $(BUILD) -c $(SRC)/loader.c -o $@
 
 $(WO)/%.o:	$(SRC)/%.c

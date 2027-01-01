@@ -60,7 +60,7 @@ Where this fork has the same features, they were written separately.
 |----------|-------|
 | Language | C (C99), JavaScript (ES modules) |
 | Version | v0.0.8 |
-| Renderer | SDL2 — hi-res 512×256 playfield (tiles and sprites, including the death, level-transition and pause screens); integer-scaled 256×192 low-res canvas for the title screen, menus and HUD |
+| Renderer | SDL2 — every screen drawn at 512×384 from the sprite sheets and fonts in `gfx/` |
 | Display | A fixed 512×384 picture, scaled to the window. F10 switches between whole-number scaling (the default, with bars round it), a smooth fit, and a sharp fit (whole-number steps, then smooth only to the last size). F11 / Alt+Enter toggles fullscreen. Scaling mode, fullscreen and window size are kept in `gameconfig.dat` |
 | Frame rate | 60 fps tick rate, paced from the refresh rate of the monitor the window is on; timer-gated main loop drives action → input → tick → draw |
 | Colour palette | 16 colours (ZX Spectrum-inspired); per-pixel colouring eliminates colour clash |

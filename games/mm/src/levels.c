@@ -242,6 +242,8 @@ void level_cycle_item_colours() {
     }
 }
 
+static const char *level_name_drawn = "";
+
 const char *level_get_name(int level) {
     if (level < 0 || level >= MAX_LEVELS) return "";
     return level_data[level].name;
@@ -325,4 +327,10 @@ void level_init() {
 
     video_pixel_fill(122 * WIDTH, video_text_height_f(VIDEO_FONT_SMALL) * WIDTH, 0x7);
     video_write(122 * WIDTH + (WIDTH - video_text_width_f(level->name, VIDEO_FONT_SMALL)) / 2, C_BLACK, level->name, VIDEO_FONT_SMALL);
+    level_name_drawn = level->name;
+}
+
+// The level name as last written under the playfield.
+const char *level_drawn_name(void) {
+    return level_name_drawn;
 }

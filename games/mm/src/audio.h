@@ -23,3 +23,5 @@ void audio_play(int);
 void audio_sfx(int);
 void audio_fall_halt(void);
 void audio_drawer(void);
+void audio_keys_cleared(void);
+void audio_render_keys(void);

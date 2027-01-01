@@ -126,6 +126,7 @@ void game_update_level_hi_score(int level, int score);
 void game_set_level_hi_score(int level, int score);
 
 const char *level_get_name(int level);
+const char *level_drawn_name(void);
 void level_set_entry(int idx, const char *name, int data[512], int slots, u8 colours[], int types[]);
 
 #define MAX_SWITCHES     8
@@ -256,5 +257,6 @@ void npcs_get_render_data(NPC_RENDER out[8]);
 void do_solar_powered_generator_drawer(void);
 
 void title_screen_copy(void);
+int  title_get_picture(const u8 **pixels, const u8 **colour);
 
 #endif 

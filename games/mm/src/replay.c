@@ -7,6 +7,7 @@
 #include "replay.h"
 #include "frames.h"
 #include "record.h"
+#include "hires.h"
 
 // A replay is the snapshot taken when recording started, then the keys the game polls
 // (left, right, jump) in each frame after it.
@@ -89,6 +90,8 @@ void replay_start_playback(void) {
     game_action();
 }
 
+static int osd_red;     // "REC" was last written in red, not black
+
 void replay_draw_osd(void) {
     static int prev_mode  = REPLAY_NONE;
     static int osd_counter = 0;
@@ -96,14 +99,22 @@ void replay_draw_osd(void) {
     if (replay_mode == REPLAY_RECORDING) {
         u8 ink = ((osd_counter / 25) % 2 == 0) ? C_RED : C_BLACK;
         video_write_f(SCORE / WIDTH, 112, ink, "REC", VIDEO_FONT_LARGE);
+        osd_red = ink == C_RED;
         osd_counter++;
     } else {
-        if (prev_mode != REPLAY_NONE)
+        if (prev_mode != REPLAY_NONE) {
             video_write_f(SCORE / WIDTH, 112, C_BLACK, "REC", VIDEO_FONT_LARGE);
+            osd_red = 0;
+        }
         osd_counter = 0;
     }
 
     prev_mode = replay_mode;
+}
+
+void replay_render_osd(void) {
+    if (osd_red)
+        hires_write(SCORE / WIDTH, 112, C_RED, "REC", VIDEO_FONT_LARGE);
 }
 
 void replay_save(void) {

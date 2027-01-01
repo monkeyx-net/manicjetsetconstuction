@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "game.h"
 #include "replay.h"
+#include "hires.h"
 
 static int      boot_ticks;
 static int      gameover_active;
@@ -29,6 +30,19 @@ static void do_gameover_drawer() {
         for (int i = 0; i < 4; i++)
             x = video_write_f(48, x, over_colors[i], ol[i], VIDEO_FONT_LARGE);
     }
+}
+
+// The playfield at game over: cleared to black, with "Game Over" once the boot is down.
+void gameover_render_text(void) {
+    static const char * const gl[4] = {"G ", "a ", "m ", "e"}, * const ol[4] = {"O ", "v ", "e ", "r"};
+    int x, i;
+
+    hires_fill(0, 0, WIDTH, 128, 0x0);
+    if (boot_ticks < 96 || drawer != do_gameover_drawer) return;
+    for (i = 0, x = 7 * 8; i < 4; i++)
+        x = hires_write(48, x, game_colors[i], gl[i], VIDEO_FONT_LARGE);
+    for (i = 0, x = 18 * 8; i < 4; i++)
+        x = hires_write(48, x, over_colors[i], ol[i], VIDEO_FONT_LARGE);
 }
 
 static void do_gameover_ticker() {

@@ -17,12 +17,25 @@
 #define PLAY_W  512
 #define PLAY_H  256
 
-enum { HR_MINER, HR_NPCS, HR_PORTAL, HR_BOOT, HR_TILES, HR_SHEETS };
+enum { HR_MINER, HR_NPCS, HR_PORTAL, HR_BOOT, HR_TILES, HR_PIANO, HR_SHEETS };
 static SHEET       *sheet[HR_SHEETS];
 
 static int          lives_seq_idx  = 0;
 static int          lives_seq_tick = 0;
 static FONT        *fps_font;
+static FONT        *font[VIDEO_FONT_COUNT];
+
+// The game's fonts as video.c has them (opened in main.c), each drawn at twice the size.
+static const struct { const char *path; int size; } font_file[VIDEO_FONT_COUNT] = {
+    {"gfx/fonts/pixeldroidConsoleRegular.otf", 20},
+    {"gfx/fonts/PressStart2P_400Regular.ttf", 9},
+    {"gfx/fonts/MANICMINER-Regular.otf", 14},
+    {"gfx/fonts/MANICMINER-Regular.otf", 40},
+};
+
+// The title picture (title.png as cells of paper and ink, from title.c) at low-res size:
+// in its colours, and as a mask of its ink pixels for the effects on The Final Barrier.
+static SDL_Texture *picture, *picture_ink;
 static char         fps_text[16];
 static int          fps_frames    = 0;
 static Uint32       fps_last_tick  = 0;
@@ -39,13 +52,92 @@ static void fill(int x, int y, int w, int h, SDL_Color c) {
 void hires_init(void) {
     static const char *paths[HR_SHEETS] = {
         "gfx/sprites/miner.png", "gfx/sprites/npcs.png",
-        "gfx/sprites/portals.png", "gfx/sprites/boot.png", "gfx/sprites/tiles.png"
+        "gfx/sprites/portals.png", "gfx/sprites/boot.png", "gfx/sprites/tiles.png",
+        "gfx/sprites/piano_keys.png"
     };
     int i;
 
     for (i = 0; i < HR_SHEETS; i++)
         sheet[i] = sheet_load(paths[i]);
     fps_font = text_open("gfx/fonts/pixeldroidConsoleRegular.otf", 32, TEXT_SMOOTH);
+    for (i = 0; i < VIDEO_FONT_COUNT; i++)
+        font[i] = text_open(font_file[i].path, font_file[i].size, TEXT_SHARP);
+}
+
+// Makes the title picture's textures from title.c's cells; after title_init.
+static void make_picture(void) {
+    const u8 *bits, *cells;
+    Uint32    px[WIDTH * 72], ink[WIDTH * 72];
+    int       i;
+
+    if (picture || !title_get_picture(&bits, &cells)) return;
+    for (i = 0; i < WIDTH * 72; i++) {
+        int x = i % WIDTH, y = i / WIDTH, set = (bits[y * (WIDTH / 8) + x / 8] >> (7 - x % 8)) & 1;
+        u8  cell = cells[y / 8 * (WIDTH / 8) + x / 8];
+        const COLOUR *c = &video_colour[set ? cell & 0xf : cell >> 4];
+
+        px[i] = 0xff000000u | (Uint32)c->r << 16 | (Uint32)c->g << 8 | c->b;
+        ink[i] = set ? 0xffffffffu : 0;
+    }
+    picture = SDL_CreateTexture(display_renderer(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, WIDTH, 72);
+    picture_ink = SDL_CreateTexture(display_renderer(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, WIDTH, 72);
+    if (!picture || !picture_ink) return;
+    SDL_UpdateTexture(picture, NULL, px, WIDTH * 4);
+    SDL_UpdateTexture(picture_ink, NULL, ink, WIDTH * 4);
+    SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_NONE);
+    SDL_SetTextureBlendMode(picture_ink, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(picture, SDL_ScaleModeNearest);
+    SDL_SetTextureScaleMode(picture_ink, SDL_ScaleModeNearest);
+}
+
+// The title picture at the top of the screen; with fx, all its paper and ink in those colours.
+void hires_draw_picture(int fx, u8 paper, u8 ink) {
+    const SDL_Rect to = {0, 0, PLAY_W, 72 * 2};
+    SDL_Color      c = colour(ink);
+
+    make_picture();
+    if (!picture) return;
+    if (!fx) {
+        SDL_RenderCopy(display_renderer(), picture, NULL, &to);
+        return;
+    }
+    fill(0, 0, PLAY_W, 72 * 2, colour(paper));
+    SDL_SetTextureColorMod(picture_ink, c.r, c.g, c.b);
+    SDL_RenderCopy(display_renderer(), picture_ink, NULL, &to);
+}
+
+// A piano key of the title's keyboard at low-res pixel pos, as video_draw_piano_key draws it.
+void hires_draw_piano_key(int pos, int note, int ink) {
+    sheet_draw(sheet[HR_PIANO], note, pos % WIDTH * 2, pos / WIDTH * 2, colour((u8)ink), SHEET_SOLID);
+}
+
+void hires_fill(int x, int y, int w, int h, u8 ink) {
+    fill(x * 2, y * 2, w * 2, h * 2, colour(ink));
+}
+
+int hires_write(int row, int x, u8 ink, const char *text, VIDEO_FONT f) {
+    if (!font[f] || !text[0]) return x;
+    text_draw(font[f], text, x * 2, row * 2, 2, colour(ink));
+    return x + text_width(font[f], text);
+}
+
+int hires_text_width(const char *text, VIDEO_FONT f) {
+    return font[f] ? text_width(font[f], text) : 0;
+}
+
+int hires_text_height(VIDEO_FONT f) {
+    return font[f] ? text_height(font[f]) : 0;
+}
+
+// The title's ticker as video_ticker writes it: each piece from x on, stopping past the
+// right edge.
+void hires_ticker(const TICKER_SEG *segs, int x, int y) {
+    for ( ; segs->text && x < WIDTH; segs++) {
+        int w = hires_text_width(segs->text, VIDEO_FONT_LARGE);
+
+        if (x + w > 0) hires_write(y, x, segs->ink, segs->text, VIDEO_FONT_LARGE);
+        x += w;
+    }
 }
 
 // Reports a sheet whose cells are not w×h or that has fewer than `frames` of them.
@@ -66,6 +158,7 @@ void hires_check_sheets(void) {
     check_sheet(HR_PORTAL, "portals.png", 32, 32, num_levels + 1, "a portal per level, then the swordfish");
     check_sheet(HR_BOOT, "boot.png", 32, 32, 2, "plinth and boot");
     check_sheet(HR_TILES, "tiles.png", 16, 16, num_levels * MAX_SLOTS, "16 tiles per level");
+    check_sheet(HR_PIANO, "piano_keys.png", 7, 16, 4, "4 keys");
 }
 
 void hires_quit(void) {
@@ -77,6 +170,13 @@ void hires_quit(void) {
     }
     text_close(fps_font);
     fps_font = NULL;
+    for (i = 0; i < VIDEO_FONT_COUNT; i++) {
+        text_close(font[i]);
+        font[i] = NULL;
+    }
+    if (picture) SDL_DestroyTexture(picture);
+    if (picture_ink) SDL_DestroyTexture(picture_ink);
+    picture = picture_ink = NULL;
 }
 
 // The tiles in two passes, all the paper and then all the ink, as a renderer batches runs
@@ -221,16 +321,31 @@ static void draw_lives(void) {
                    lives_seq_idx >= 4 ? SHEET_FLIP : 0);
 }
 
-// Draws the playfield and the low-res status bar on the canvas. On The Final Barrier and at
-// game over, the low-res playfield is drawn first, to show where the hi-res one is clear.
-void hires_render(SDL_Texture *lowres) {
+// Draws the whole screen on the canvas. On the game's screen: the status bar; on The Final
+// Barrier, under the playfield, the title picture that shows through its void tiles (in
+// the effect's colours while the miner dies or between levels); the playfield; at game over
+// the boot and its text instead; and the spare lives.
+void hires_render(void) {
     int fx;
     u8  fx_paper = 0, fx_ink = 0;
 
+    if (!game_is_on_screen()) {
+        if (!loader_render()) title_screens_render();
+        return;
+    }
     fx = lives_get_colours(&fx_paper, &fx_ink) || trans_get_colours(&fx_paper, &fx_ink);
 
-    if (game_level == TWENTY || game_is_gameover())
-        SDL_RenderCopy(display_renderer(), lowres, &(SDL_Rect){0, 0, 256, 128}, &(SDL_Rect){0, 0, PLAY_W, PLAY_H});
+    game_render_status();
+    if (game_is_gameover()) {
+        gameover_render_text();
+    } else if (game_level == TWENTY) {
+        if (fx) {
+            fill(0, 0, PLAY_W, PLAY_H, colour(fx_paper));
+        } else {
+            fill(0, 0, PLAY_W, 122 * 2, colour(0x0));
+        }
+        hires_draw_picture(fx, fx_paper, fx_ink);
+    }
     if (!game_is_gameover()) {
         draw_tiles(fx, fx_paper, fx_ink);
         draw_npcs(fx, fx_ink);
@@ -238,8 +353,6 @@ void hires_render(SDL_Texture *lowres) {
         draw_portal(fx, fx_paper, fx_ink);
     }
     draw_gameover();
-
-    SDL_RenderCopy(display_renderer(), lowres, &(SDL_Rect){0, 128, 256, 64}, &(SDL_Rect){0, PLAY_H, PLAY_W, 128});
     draw_lives();
 }
 

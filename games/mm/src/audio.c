@@ -7,6 +7,7 @@
 #include "video.h"
 #include "sound.h"
 #include "audio.h"
+#include "hires.h"
 
 static Mix_Music    *musTitle;
 static Mix_Music    *musGame;
@@ -20,26 +21,49 @@ static Mix_Chunk    *sfx_chunks[SFX_NONE];
 
 int audio_music_playing = MUS_STOP;
 
+static const struct { int pos; int shape; int ink_on; int ink_off; } keys[] = {
+    {  4, 1, 0x5, 0x7 },
+    { 44, 2, 0x5, 0x7 },
+    { 88, 0, 0x2, 0x0 },
+    {128, 0, 0x2, 0x0 },
+    {164, 3, 0x5, 0x7 },
+    {204, 2, 0x5, 0x7 },
+};
+#define N_KEYS  ((int)(sizeof(keys) / sizeof(keys[0])))
+
+static int keys_drawn;      // the keys drawn since the screen was cleared, a bit each
+static int key_lit = -1;    // the one last drawn lit
+
 void audio_drawer(void) {
-    static const struct { int pos; int shape; int ink_on; int ink_off; } keys[] = {
-        {  4, 1, 0x5, 0x7 },
-        { 44, 2, 0x5, 0x7 },
-        { 88, 0, 0x2, 0x0 },
-        {128, 0, 0x2, 0x0 },
-        {164, 3, 0x5, 0x7 },
-        {204, 2, 0x5, 0x7 },
-    };
-    static const int N = sizeof(keys) / sizeof(keys[0]);
     static Uint32 last = 0;
     static int    cur  = -1;
     if (!audio_music_playing) return;
     Uint32 now = SDL_GetTicks();
     if (now - last < 150) return;
     last = now;
-    if (cur >= 0)
+    if (cur >= 0) {
         video_draw_piano_key(KEYBOARD + keys[cur].pos, keys[cur].shape, keys[cur].ink_off);
-    cur = (cur + 1) % N;
+        keys_drawn |= 1 << cur;
+    }
+    cur = (cur + 1) % N_KEYS;
     video_draw_piano_key(KEYBOARD + keys[cur].pos, keys[cur].shape, keys[cur].ink_on);
+    keys_drawn |= 1 << cur;
+    key_lit = cur;
+}
+
+// The screen under the keys was cleared (or the keyboard drawn afresh).
+void audio_keys_cleared(void) {
+    keys_drawn = 0;
+}
+
+// The keys audio_drawer has drawn since the screen was cleared, as it left them.
+void audio_render_keys(void) {
+    int k;
+
+    for (k = 0; k < N_KEYS; k++) {
+        if (keys_drawn & 1 << k)
+            hires_draw_piano_key(KEYBOARD + keys[k].pos, keys[k].shape, k == key_lit ? keys[k].ink_on : keys[k].ink_off);
+    }
 }
 
 void audio_init(void) {

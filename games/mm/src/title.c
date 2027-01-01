@@ -10,6 +10,7 @@
 #include "savestate.h"
 #include "replay.h"
 #include "assets.h"
+#include "hires.h"
 
 static u8      *title_pixels = NULL;
 static u8      *title_colour = NULL;
@@ -91,6 +92,13 @@ static const TICKER_SEG ticker_bugbyte[] = {
 };
 static int      text_pos, text_end;
 
+// title.png as title_init read it: a bit a pixel and a paper/ink byte an 8×8 cell.
+int title_get_picture(const u8 **pixels, const u8 **colour) {
+    *pixels = title_pixels;
+    *colour = title_colour;
+    return title_pixels && title_colour;
+}
+
 void title_screen_copy() {
     video_copy_bytes(title_pixels);
     video_copy_colour(title_colour, 0, 256 + 32);
@@ -122,6 +130,40 @@ static void do_title_drawer() {
 
 // Draws the full title screen: backdrop, coloured title font, pianist keyboard animation,
 // and scrolling ticker text; starts title music.
+static const u8 kbd[] = {1,2,3, 1,2,2,3, 1,2,3, 1,2,2,3, 1,2,3, 1,2,2,3, 1,2,3, 1,2,2,3, 1,2,3};
+
+static const struct { u8 ink; const char *ch; } title_letters[] = {
+    {C_WHITE, "m"}, {C_YELLOW, "a"}, {C_GREEN, "n"}, {C_LIGHT_BLUE, "i"}, {C_MAGENTA, "c"}, {C_MAGENTA, " "},
+    {C_WHITE, "m"}, {C_MAGENTA, "i"}, {C_RED, "n"}, {C_YELLOW, "e"}, {C_GREEN, "r"},
+};
+
+// The title screen as do_title_init and the drawers leave it: the picture, the name, the
+// keyboard with the keys audio_drawer has lit, and (once the tune has started) the ticker.
+static void title_render(void) {
+    int x, k;
+
+    hires_draw_picture(0, 0, 0);
+    hires_fill(0, 72, WIDTH, 72, 0xa);
+    hires_fill(0, 144, WIDTH, 48, 0x0);
+    hires_fill(0, 82, 160, 16, C_MID_RED);
+    x = (160 - hires_text_width("manic miner", VIDEO_FONT_TITLE)) / 2;
+    for (k = 0; k < (int)(sizeof title_letters / sizeof *title_letters); k++)
+        x = hires_write(82, x, title_letters[k].ink, title_letters[k].ch, VIDEO_FONT_TITLE);
+    hires_write(80, 19 * 8, C_BLACK, "Starring...", VIDEO_FONT_SMALL);
+    hires_write(88, 19 * 8, C_YELLOW, "Miner Willy", VIDEO_FONT_SMALL);
+    x = hires_write(118, 6 * 8, C_BLACK, "PRESS ", VIDEO_FONT_LARGE);
+    x = hires_write(118, x, C_YELLOW, "ENTER", VIDEO_FONT_LARGE);
+    hires_write(118, x, C_BLACK, " TO START", VIDEO_FONT_LARGE);
+    hires_fill(0, 128, WIDTH, 16, C_BLACK);
+    for (k = 0; k < (int)(sizeof kbd); k++)
+        hires_draw_piano_key(KEYBOARD + 4 + k * 8, kbd[k], C_WHITE);
+    audio_render_keys();
+    if (drawer == do_title_drawer)
+        hires_ticker(ticker_bugbyte, text_pos, 160);
+    if (title_miner_active())
+        hires_draw_title_miner();
+}
+
 static void do_title_init() {
     game_config_save();
     title_screen_copy();
@@ -155,10 +197,10 @@ static void do_title_init() {
     }
 
     {
-        static const u8 kbd[] = {1,2,3, 1,2,2,3, 1,2,3, 1,2,2,3, 1,2,3, 1,2,2,3, 1,2,3, 1,2,2,3, 1,2,3};
         video_pixel_fill(KEYBOARD, 16 * WIDTH, C_BLACK);
         for (int k = 0; k < (int)(sizeof kbd); k++)
             video_draw_piano_key(KEYBOARD + 4 + k * 8, kbd[k], C_WHITE);
+        audio_keys_cleared();
     }
 
     text_pos = WIDTH;
@@ -179,11 +221,13 @@ static int save_load_sel = 1;
 #define HI_SCORES_PER_PAGE 20
 
 static int hi_scores_page;
+static int hi_scores_drawn;     // the page last drawn
 
 // Draws one page of per-level high scores; each key press shows the next page.
 static void draw_hi_scores(void) {
     int first = hi_scores_page * HI_SCORES_PER_PAGE;
 
+    hi_scores_drawn = hi_scores_page;
     video_pixel_fill(0, WIDTH * HEIGHT, 0);
     video_write_f(0, 6 * 8, C_YELLOW, "HIGH SCORES", VIDEO_FONT_LARGE);
     for (int i = first; i < num_levels && i < first + HI_SCORES_PER_PAGE; i++) {
@@ -201,6 +245,25 @@ static void draw_hi_scores(void) {
                 "PRESS ANY KEY FOR MORE" : "PRESS ANY KEY TO RETURN", VIDEO_FONT_SMALL);
 }
 
+static void hi_scores_render(void) {
+    int first = hi_scores_drawn * HI_SCORES_PER_PAGE;
+
+    hires_fill(0, 0, WIDTH, HEIGHT, 0);
+    hires_write(0, 6 * 8, C_YELLOW, "HIGH SCORES", VIDEO_FONT_LARGE);
+    for (int i = first; i < num_levels && i < first + HI_SCORES_PER_PAGE; i++) {
+        int  row = 10 + (i - first) * 8;
+        u8   ink = (i % 2 == 0) ? C_WHITE : C_LIGHT_BLUE;
+        char buf[68], sbuf[16];
+
+        snprintf(buf, sizeof(buf), "%2d %s", i + 1, level_get_name(i));
+        hires_write(row, 0, ink, buf, VIDEO_FONT_SMALL);
+        snprintf(sbuf, sizeof(sbuf), "%6d", game_get_level_hi_score(i));
+        hires_write(row, 200, ink, sbuf, VIDEO_FONT_SMALL);
+    }
+    hires_write(172, 0, C_RED, first + HI_SCORES_PER_PAGE < num_levels ?
+                "PRESS ANY KEY FOR MORE" : "PRESS ANY KEY TO RETURN", VIDEO_FONT_SMALL);
+}
+
 static void do_hi_scores_responder(void) {
     if (++hi_scores_page * HI_SCORES_PER_PAGE < num_levels) {
         draw_hi_scores();
@@ -208,6 +271,9 @@ static void do_hi_scores_responder(void) {
         action = title_action;
     }
 }
+
+static char slot_text[NUM_SLOTS][128];     // each slot's line and ink as last drawn
+static u8   slot_ink[NUM_SLOTS];
 
 static void draw_save_load_slots() {
     video_pixel_fill(32 * WIDTH, 80 * WIDTH, 0);
@@ -223,11 +289,14 @@ static void draw_save_load_slots() {
             snprintf(text, sizeof(text), "%sSLOT %d  LEVEL:%02d L:%d",
                 sel ? ">" : " ", i, info.level, info.lives);
             video_write_f(row / WIDTH, 8, sel ? C_YELLOW : C_WHITE, text, VIDEO_FONT_LARGE);
+            slot_ink[i - 1] = sel ? C_YELLOW : C_WHITE;
         } else {
             snprintf(text, sizeof(text), "%sSLOT %d  ---  EMPTY  ---",
                 sel ? ">" : " ", i);
             video_write_f(row / WIDTH, 8, sel ? C_LIGHT_BLUE : C_MAGENTA, text, VIDEO_FONT_LARGE);
+            slot_ink[i - 1] = sel ? C_LIGHT_BLUE : C_MAGENTA;
         }
+        memcpy(slot_text[i - 1], text, sizeof text);
     }
 }
 
@@ -244,6 +313,19 @@ static void do_save_load_init() {
     }
     ticker = do_nothing;
     drawer = do_nothing;
+}
+
+static void save_load_render(void) {
+    int x;
+
+    hires_fill(0, 0, WIDTH, HEIGHT, 0);
+    hires_write(8, 92, C_YELLOW, "LOAD GAME", VIDEO_FONT_LARGE);
+    for (int i = 1; i <= NUM_SLOTS; i++)
+        hires_write(32 + (i - 1) * 16, 8, slot_ink[i - 1], slot_text[i - 1], VIDEO_FONT_LARGE);
+    hires_write(112, 4, C_MAGENTA, "UP/DOWN = SELECT SLOT", VIDEO_FONT_SMALL);
+    x = hires_write(120, 4, C_WHITE, "ENTER=LOAD  ", VIDEO_FONT_SMALL);
+    x = hires_write(120, x, C_RED, "DEL=ERASE  ", VIDEO_FONT_SMALL);
+    hires_write(120, x, C_WHITE, "ESC=BACK", VIDEO_FONT_SMALL);
 }
 
 static void do_save_load_responder() {
@@ -318,6 +400,38 @@ static void draw_options_items() {
             break;
         }
     }
+}
+
+static void options_render(void) {
+    char buf[128];
+
+    hires_fill(0, 0, WIDTH, HEIGHT, 0);
+    hires_write(16, (WIDTH - 7 * 8) / 2, C_YELLOW, "OPTIONS", VIDEO_FONT_LARGE);
+    snprintf(buf, sizeof(buf), "LIVES:  %d", option_lives);
+    hires_write(48, 16, option_sel == 0 ? C_YELLOW : C_WHITE, buf, VIDEO_FONT_LARGE);
+    snprintf(buf, sizeof(buf), "LEVEL: %02d", option_level);
+    hires_write(64, 16, option_sel == 1 ? C_YELLOW : C_WHITE, buf, VIDEO_FONT_LARGE);
+    hires_write(80, 24, C_LIGHT_BLUE, level_get_name(option_level), VIDEO_FONT_LARGE);
+    for (int i = 2; i < option_item_count; i++) {
+        int row = 96 + (i - 2) * 16;
+        int s = (option_sel == i);
+        switch (option_items[i]) {
+          case OPT_FPS:
+            hires_write(row, 16, s ? C_YELLOW : C_WHITE, game_config_show_fps ? "FPS: ON " : "FPS: OFF", VIDEO_FONT_LARGE);
+            break;
+          case OPT_PLAY_REPLAY:
+            hires_write(row, 16, s ? C_YELLOW : C_WHITE, "PLAY REPLAY", VIDEO_FONT_LARGE);
+            break;
+          case OPT_DELETE_REPLAY:
+            hires_write(row, 16, s ? C_RED : C_MAGENTA, "DELETE REPLAY", VIDEO_FONT_LARGE);
+            break;
+          default:
+            break;
+        }
+    }
+    hires_write(152, 4, C_MAGENTA, "LEFT/RIGHT = CHANGE VALUE", VIDEO_FONT_SMALL);
+    hires_write(161, 4, C_MAGENTA, "UP/DOWN = SWITCH SETTING", VIDEO_FONT_SMALL);
+    hires_write(170, 4, C_WHITE, "ENTER = OK   ESC = CANCEL", VIDEO_FONT_SMALL);
 }
 
 static void do_options_init() {
@@ -423,6 +537,16 @@ static void do_title_action() {
     drawer = do_title_drawer;
 
     action = do_nothing;
+}
+
+// Draws the title screen or one of its menus, if one is showing; returns whether it did.
+int title_screens_render(void) {
+    if (responder == do_title_responder) title_render();
+    else if (responder == do_options_responder) options_render();
+    else if (responder == do_save_load_responder) save_load_render();
+    else if (responder == do_hi_scores_responder) hi_scores_render();
+    else return 0;
+    return 1;
 }
 
 int title_miner_active(void) {

@@ -30,7 +30,6 @@ static TTF_Font *open_font(const char *path, int size) {
 static SDL_Renderer         *sdl_renderer;
 static SDL_Texture          *sdl_texture;
 static SDL_Surface          *sdl_surface;
-static const SDL_Rect       canvas_rect = {0, 0, CANVAS_W, CANVAS_H};
 
 const COLOUR                *sys_border = &video_colour[0];
 
@@ -212,13 +211,7 @@ static void main_loop_iteration(void) {
     SDL_UnlockTexture(sdl_texture);
 
     display_begin();
-    if (game_is_on_screen()) {
-        hires_render(sdl_texture);
-    } else {
-        SDL_RenderCopy(sdl_renderer, sdl_texture, NULL, &canvas_rect);
-        if (title_miner_active())
-            hires_draw_title_miner();
-    }
+    hires_render();
 
     if (game_config_show_fps)
         hires_draw_fps_overlay();

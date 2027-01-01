@@ -1,6 +1,7 @@
 #include "misc.h"
 #include "video.h"
 #include "version.h"
+#include "hires.h"
 
 static const struct { const char *ch; u8 colour; int dy; } manic[5] = {
     {"M", C_RED,          0},
@@ -43,6 +44,25 @@ static void do_loader_drawer() {
         draw_word(manic, ROW_MANIC);
     else
         draw_word(miner, ROW_MINER);
+}
+
+static void render_word(const void *word, int row) {
+    const struct { const char *ch; u8 colour; int dy; } *w = word;
+    int total = 0;
+    for (int i = 0; i < 5; i++) total += hires_text_width(w[i].ch, VIDEO_FONT_EXTRA_LARGE);
+    int x = (WIDTH - total) / 2;
+    for (int i = 0; i < 5; i++)
+        x = hires_write(row + w[i].dy, x, w[i].colour, w[i].ch, VIDEO_FONT_EXTRA_LARGE);
+}
+
+// The loader, on the screen it starts on (clear), as its init and drawer leave it.
+int loader_render(void) {
+    if (drawer != do_loader_drawer) return 0;
+    hires_fill(0, 0, WIDTH, HEIGHT, C_BLACK);
+    hires_write(172, 0, C_WHITE, "monkeyx-net", VIDEO_FONT_SMALL);
+    hires_write(172, WIDTH - hires_text_width(BUILD, VIDEO_FONT_SMALL), C_BLUE, BUILD, VIDEO_FONT_SMALL);
+    render_word(loader_flash == 0 ? (const void *)manic : (const void *)miner, loader_flash == 0 ? ROW_MANIC : ROW_MINER);
+    return 1;
 }
 
 static void do_loader_ticker() {

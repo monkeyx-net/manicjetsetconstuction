@@ -30,6 +30,7 @@
 #ifdef RENDER
 #include "display.h"
 #include "../src/hires.h"
+#include "../src/replay.h"
 #endif
 
 EVENT           action = do_nothing;
@@ -47,25 +48,8 @@ static int      border;
 void do_nothing(void) {}
 void do_quit(void) {}
 
-#ifdef RENDER
-// The low-res screen as main.c has it: ARGB pixels that pictures are blitted onto.
-static SDL_Surface *lowres;
-
-void system_set_pixel(int point, int index) {
-    const COLOUR *c = &video_colour[index];
-
-    screen[point] = (u8)index;
-    ((Uint32 *)lowres->pixels)[point] = 0xff000000u | (Uint32)c->r << 16 | (Uint32)c->g << 8 | c->b;
-}
-
-void system_blit_surface(void *src, int x, int y) {
-    SDL_Rect dst = {x, y, 0, 0};
-    SDL_BlitSurface((SDL_Surface *)src, NULL, lowres, &dst);
-}
-#else
 void system_set_pixel(int point, int index) { screen[point] = (u8)index; }
 void system_blit_surface(void *src, int x, int y) { (void)src; (void)x; (void)y; }
-#endif
 void system_border(int index) { border = index; }
 int  system_poll_key(int key) { return key >= 0 && key < 32 && (keys >> key) & 1; }
 int  system_is_key(int key) { return system_poll_key(key); }
@@ -100,7 +84,6 @@ Uint32 SDL_GetTicks(void) {
     return renderFrames * 1000 / 60;
 }
 
-static SDL_Texture *lowresTexture;
 static Uint32      canvas[CANVAS_W * CANVAS_H];
 static char        shotsDir[4096];
 
@@ -120,17 +103,9 @@ static void save_shot(const char *run, int frame) {
 
 // Draws the frame as main.c does and prints a hash of the picture.
 static void print_frame(const char *run, int frame) {
-    static const SDL_Rect whole = {0, 0, CANVAS_W, CANVAS_H};
-
     renderFrames++;
-    SDL_UpdateTexture(lowresTexture, NULL, lowres->pixels, lowres->pitch);
     display_begin();
-    if (game_is_on_screen()) {
-        hires_render(lowresTexture);
-    } else {
-        SDL_RenderCopy(display_renderer(), lowresTexture, NULL, &whole);
-        if (title_miner_active()) hires_draw_title_miner();
-    }
+    hires_render();
     SDL_RenderReadPixels(display_renderer(), NULL, SDL_PIXELFORMAT_ARGB8888, canvas, CANVAS_W * 4);
     printf("%s %d C%08x\n", run, frame, hash((const u8 *)canvas, sizeof canvas));
     save_shot(run, frame);
@@ -154,6 +129,8 @@ static void print_frame(const char *run, int frame) {
 }
 #endif
 
+// One frame of the main loop in main.c. The render build also runs the replay and the
+// status-bar messages (REC, SAVEn), which the sim's output does not cover.
 static void step(void) {
     action();
     if (game_input != KEY_NONE) {
@@ -161,7 +138,14 @@ static void step(void) {
         game_input = KEY_NONE;
     }
     ticker();
+#ifdef RENDER
+    replay_tick();
+#endif
     drawer();
+#ifdef RENDER
+    replay_draw_osd();
+    game_draw_save_osd();
+#endif
 }
 
 // Plays one level with random held inputs; lives are topped up so deaths keep being tested.
@@ -235,9 +219,18 @@ static void run_idle(const char *run, int frames) {
     }
 }
 
+// A key press, as main.c passes one to the responder.
+static void press(int key) {
+    game_input = key;
+    responder();
+    game_input = KEY_NONE;
+}
+
 // The screens random play does not reach: it rarely finishes a level, and lives are
 // topped up.
 static void play_screens(int frames) {
+    int f;
+
     play_level(3, 60);
     action = trans_action;
     run_idle("trans", frames);          // the colour cycle, the air bonus, the next level
@@ -250,6 +243,36 @@ static void play_screens(int frames) {
     game_lives = 0;
     action = gameover_action;
     run_idle("over", 400);
+
+    action = title_action;              // the menus: high scores, options, load
+    run_idle("menus", 5);
+    press(KEY_S);
+    run_idle("scores", 5);
+    for (f = 0; f < 4; f++) {           // the next pages, then back to the title
+        press(KEY_ENTER);
+        run_idle("scores2", 5);
+    }
+    press(KEY_O);
+    run_idle("options", 10);
+    press(KEY_DOWN);
+    press(KEY_RIGHT);
+    run_idle("options2", 10);
+    press(KEY_ESCAPE);
+    run_idle("menus2", 5);
+    press(KEY_L);
+    run_idle("load", 10);
+    press(KEY_DOWN);
+    run_idle("load2", 10);
+    press(KEY_ESCAPE);
+    run_idle("menus3", 5);
+
+    play_level(3, 60);                  // "SAVE1", then REC, then its removal
+    press(KEY_U);
+    run_idle("saved", 30);
+    press(KEY_R);
+    run_idle("rec", 120);
+    press(KEY_R);
+    run_idle("recoff", 10);
 }
 #endif
 
@@ -271,9 +294,6 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "render: no window: %s\n", SDL_GetError());
         return 1;
     }
-    lowres = SDL_CreateRGBSurfaceWithFormat(0, WIDTH, HEIGHT, 32, SDL_PIXELFORMAT_ARGB8888);
-    lowresTexture = SDL_CreateTexture(display_renderer(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
-                                      WIDTH, HEIGHT);
 #endif
     TTF_Init();
 #ifdef RENDER

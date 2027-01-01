@@ -7,6 +7,7 @@
 #include "savestate.h"
 
 #include "game.h"
+#include "hires.h"
 
 static void do_game_drawer(void);
 
@@ -65,6 +66,9 @@ void game_set_border(int level, int border) { if (level >= 0 && level < MAX_LEVE
 
 static int save_flash_timer = -1;  
 static int save_flash_slot  =  0;
+static int save_flash_red;          // "SAVEn" was last written in red, not black
+
+static char score_text[6] = "....0", hi_text[6] = "....0";   // the scores as last written
 
 void game_start_save_flash(int slot) {
     save_flash_slot  = slot;
@@ -77,6 +81,7 @@ void game_draw_save_osd(void) {
         snprintf(buf, sizeof(buf), "SAVE%d", save_flash_slot);
         u8 ink = (save_flash_timer > 0) ? C_RED : C_BLACK;
         video_write_f(SCORE / WIDTH, 112, ink, buf, VIDEO_FONT_LARGE);
+        save_flash_red = ink == C_RED;
         if (save_flash_timer == 0) save_flash_timer = -1;
         else save_flash_timer--;
     }
@@ -109,6 +114,9 @@ void game_draw_hud(void) {
     video_write(130 * WIDTH + 3, C_BLUE, "AIR", VIDEO_FONT_SMALL);
     x = video_write_f(SCORE / WIDTH, 4, C_YELLOW, "High ....0      ", VIDEO_FONT_LARGE);
     video_write_f(SCORE / WIDTH, x, C_ORANGE, "Score ....0", VIDEO_FONT_LARGE);
+    memcpy(score_text, "....0", sizeof score_text);
+    memcpy(hi_text, "....0", sizeof hi_text);
+    save_flash_red = 0;
 }
 
 static void do_draw_air() {
@@ -129,7 +137,7 @@ void game_reduce_air(int amount) {
     }
 }
 
-static void draw_score(int pos, int x, int score, u8 ink) {
+static void draw_score(int pos, int x, int score, u8 ink, char *drawn) {
     int  digit = 5, i = 4;
     char text[6] = "....0";
     int  row = pos / WIDTH;
@@ -146,16 +154,44 @@ static void draw_score(int pos, int x, int score, u8 ink) {
         video_pixel_fill(row * WIDTH + x + r * WIDTH, w, C_BLACK);
 
     video_write_f(row, x, ink, text, VIDEO_FONT_LARGE);
+    memcpy(drawn, text, sizeof text);
 }
 
 void game_draw_score() {
     int x = 4 + video_text_width_f("High ....0      Score ", VIDEO_FONT_LARGE);
-    draw_score(SCORE, x, game_score, C_ORANGE);
+    draw_score(SCORE, x, game_score, C_ORANGE, score_text);
 }
 
 void game_draw_hi_score() {
     int x = 4 + video_text_width_f("High ", VIDEO_FONT_LARGE);
-    draw_score(SCORE, x, game_hi_score, C_YELLOW);
+    draw_score(SCORE, x, game_hi_score, C_YELLOW, hi_text);
+}
+
+// The status bar as the low-res screen has it, from row 122 (the name strip's top rows are
+// under the playfield): the HUD, the room name, the air bar, the scores, REC and SAVEn.
+void game_render_status(void) {
+    const char *name = level_drawn_name();
+    int         h = hires_text_height(VIDEO_FONT_SMALL), air = game_air_old;
+
+    hires_fill(0, 127, WIDTH, 18, 0x7);
+    hires_fill(0, 145, WIDTH, 47, C_BLACK);
+    hires_write(130, 3, C_BLUE, "AIR", VIDEO_FONT_SMALL);
+    hires_fill(0, 122, WIDTH, h, 0x7);
+    hires_write(122, (WIDTH - hires_text_width(name, VIDEO_FONT_SMALL)) / 2, C_BLACK, name, VIDEO_FONT_SMALL);
+    hires_fill(28, 139, air < 48 ? air : 48, 4, 0x2);
+    if (air > 48) hires_fill(28 + 48, 139, air - 48, 4, 0x4);
+    hires_write(SCORE / WIDTH, 4, C_YELLOW, "High ", VIDEO_FONT_LARGE);
+    hires_write(SCORE / WIDTH, 4 + hires_text_width("High ", VIDEO_FONT_LARGE), C_YELLOW, hi_text, VIDEO_FONT_LARGE);
+    hires_write(SCORE / WIDTH, 4 + hires_text_width("High ....0      ", VIDEO_FONT_LARGE), C_ORANGE, "Score ", VIDEO_FONT_LARGE);
+    hires_write(SCORE / WIDTH, 4 + hires_text_width("High ....0      Score ", VIDEO_FONT_LARGE), C_ORANGE, score_text,
+                VIDEO_FONT_LARGE);
+    replay_render_osd();
+    if (save_flash_red) {
+        char buf[8];
+
+        snprintf(buf, sizeof(buf), "SAVE%d", save_flash_slot);
+        hires_write(SCORE / WIDTH, 112, C_RED, buf, VIDEO_FONT_LARGE);
+    }
 }
 
 static void do_extra_life() {

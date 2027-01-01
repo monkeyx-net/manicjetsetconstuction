@@ -5,11 +5,8 @@
 #include "misc.h"
 #include "game.h"
 #include "video.h"
-#include "assets.h"
+#include "sound.h"
 #include "audio.h"
-
-#define SAMPLERATE  22050
-#define CHANNELS    2
 
 static Mix_Music    *musTitle;
 static Mix_Music    *musGame;
@@ -45,50 +42,19 @@ void audio_drawer(void) {
     video_draw_piano_key(KEYBOARD + keys[cur].pos, keys[cur].shape, keys[cur].ink_on);
 }
 
-// The sound files must exist. They can only be loaded if the machine has an audio device;
-// without one the game runs silently.
-static int audio_open;
-
-static int check_file(const char *path) {
-    if (asset_file_exists(path)) return 1;
-    asset_problem("Cannot find %s", path);
-    return 0;
-}
-
-static Mix_Chunk *load_wav(const char *path) {
-    Mix_Chunk *c;
-    if (!check_file(path) || !audio_open) return NULL;
-    c = Mix_LoadWAV(path);
-    if (!c) asset_problem("Cannot load %s: %s", path, Mix_GetError());
-    return c;
-}
-
-static Mix_Music *load_music(const char *path) {
-    Mix_Music *m;
-    if (!check_file(path) || !audio_open) return NULL;
-    m = Mix_LoadMUS(path);
-    if (!m) asset_problem("Cannot load %s: %s", path, Mix_GetError());
-    return m;
-}
-
 void audio_init(void) {
-#ifdef __EMSCRIPTEN__
-    audio_open = Mix_OpenAudio(SAMPLERATE, AUDIO_S16SYS, CHANNELS, 4096) == 0;
-#else
-    audio_open = Mix_OpenAudio(SAMPLERATE, AUDIO_S16SYS, CHANNELS, 512) == 0;
-#endif
-    if (!audio_open) SDL_Log("No audio device (%s); sound is off", Mix_GetError());
+    sound_open();
     Mix_AllocateChannels(8);
     Mix_ReserveChannels(4);
-    musTitle = load_music("sfx/music/title.ogg");
-    musGame  = load_music("sfx/music/game.ogg");
-    sfx_chunks[SFX_DIE]      = load_wav("sfx/sounds/die.ogg");
-    sfx_chunks[SFX_KONG]     = load_wav("sfx/sounds/kong.ogg");
-    sfx_chunks[SFX_GAMEOVER] = load_wav("sfx/sounds/gameover.ogg");
-    sfx_chunks[SFX_AIR]      = load_wav("sfx/sounds/air.ogg");
-    sfx_chunks[SFX_VICTORY]  = load_wav("sfx/sounds/victory.ogg");
-    sfx_chunks[SFX_JUMP]     = load_wav("sfx/sounds/jump.ogg");
-    sfx_chunks[SFX_FALL]     = load_wav("sfx/sounds/fall.ogg");
+    musTitle = sound_load_music("sfx/music/title.ogg");
+    musGame  = sound_load_music("sfx/music/game.ogg");
+    sfx_chunks[SFX_DIE]      = sound_load_chunk("sfx/sounds/die.ogg");
+    sfx_chunks[SFX_KONG]     = sound_load_chunk("sfx/sounds/kong.ogg");
+    sfx_chunks[SFX_GAMEOVER] = sound_load_chunk("sfx/sounds/gameover.ogg");
+    sfx_chunks[SFX_AIR]      = sound_load_chunk("sfx/sounds/air.ogg");
+    sfx_chunks[SFX_VICTORY]  = sound_load_chunk("sfx/sounds/victory.ogg");
+    sfx_chunks[SFX_JUMP]     = sound_load_chunk("sfx/sounds/jump.ogg");
+    sfx_chunks[SFX_FALL]     = sound_load_chunk("sfx/sounds/fall.ogg");
 }
 
 void audio_quit(void) {
@@ -101,7 +67,7 @@ void audio_quit(void) {
     for (i = 0; i < SFX_NONE; i++)
         if (sfx_chunks[i]) { Mix_FreeChunk(sfx_chunks[i]); sfx_chunks[i] = NULL; }
 
-    Mix_CloseAudio();
+    sound_close();
 }
 
 static void start_music(int idx) {

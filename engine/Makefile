@@ -9,12 +9,12 @@ EMAR ?= emar
 SDL2_CFLAGS := $(shell sdl2-config --cflags 2>/dev/null)
 
 CFLAGS ?= -O -MMD $(SDL2_CFLAGS)
-WEBCFLAGS = -O2 -sUSE_SDL=2
+WEBCFLAGS = -O2 -sUSE_SDL=2 -sUSE_SDL_MIXER=2
 
 O  ?= linux
 WO ?= webobj
 
-SRCS    = json.c assets.c
+SRCS    = json.c assets.c sound.c
 OBJS    = $(patsubst %.c,$(O)/%.o,$(SRCS))
 WEBOBJS = $(patsubst %.c,$(WO)/%.o,$(SRCS))
 

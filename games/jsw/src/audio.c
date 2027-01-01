@@ -3,7 +3,7 @@
 #include <stdio.h>
 
 #include "misc.h"
-#include "assets.h"
+#include "sound.h"
 
 #include "audio.h"
 #include "savestate.h"
@@ -46,7 +46,6 @@ static int      panTable[241] =
      14,  13,  12,  11,  10,   9,   8,   7,   6,   5,   4,   3,   2,   1,   0
 };
 
-static int          audioOpen;
 static Mix_Music    *musicTitle, *musicLoader, *musicGame[DEATHS + 1];
 static Mix_Chunk    *sfxChunk[SFX_WILLY], *willyChunk[WILLY_NOTE_HI - WILLY_NOTE_LO + 1];
 
@@ -57,67 +56,34 @@ static int          musicPaused;
 int                 audioMusicPlaying = MUS_STOP;
 int                 audioPanX;
 
-static int check_file(const char *path) {
-    if (asset_file_exists(path)) return 1;
-    asset_problem("Cannot find %s", path);
-    return 0;
-}
-
-static Mix_Chunk *load_chunk(const char *path) {
-    Mix_Chunk *c;
-
-    if (!check_file(path) || !audioOpen) return NULL;
-    c = Mix_LoadWAV(path);
-    if (!c) asset_problem("Cannot load %s: %s", path, Mix_GetError());
-    return c;
-}
-
-static Mix_Music *load_music(const char *path) {
-    Mix_Music *m;
-
-    if (!check_file(path) || !audioOpen) return NULL;
-    m = Mix_LoadMUS(path);
-    if (!m) asset_problem("Cannot load %s: %s", path, Mix_GetError());
-    return m;
-}
-
 void audio_init() {
     static const char *sfxName[SFX_WILLY] = {"item", "die", "gameover", "arrow"};
     char path[64];
     int  i;
 
-#ifdef __EMSCRIPTEN__
-    audioOpen = Mix_OpenAudio(SAMPLERATE, AUDIO_S16SYS, 2, 4096) == 0;    // browsers need a longer buffer
-#else
-    audioOpen = Mix_OpenAudio(SAMPLERATE, AUDIO_S16SYS, 2, 512) == 0;
-#endif
-    if (!audioOpen) {
-        SDL_Log("No audio device (%s); sound is off", Mix_GetError());
-    } else {
-        Mix_AllocateChannels(3);
-    }
+    if (sound_open()) Mix_AllocateChannels(3);
 
-    musicTitle = load_music("sfx/music/title.ogg");
-    musicLoader = load_music("sfx/music/loader.ogg");
+    musicTitle = sound_load_music("sfx/music/title.ogg");
+    musicLoader = sound_load_music("sfx/music/loader.ogg");
     for (i = 0; i <= DEATHS; i++) {
         if (i == 0) snprintf(path, sizeof path, "sfx/music/game.ogg");
         else snprintf(path, sizeof path, "sfx/music/game_%d.ogg", i);
-        musicGame[i] = load_music(path);
+        musicGame[i] = sound_load_music(path);
     }
     for (i = 0; i < SFX_WILLY; i++) {
         snprintf(path, sizeof path, "sfx/sounds/%s.ogg", sfxName[i]);
-        sfxChunk[i] = load_chunk(path);
+        sfxChunk[i] = sound_load_chunk(path);
     }
     for (i = WILLY_NOTE_LO; i <= WILLY_NOTE_HI; i++) {
         snprintf(path, sizeof path, "sfx/sounds/willy/%d.ogg", i);
-        willyChunk[i - WILLY_NOTE_LO] = load_chunk(path);
+        willyChunk[i - WILLY_NOTE_LO] = sound_load_chunk(path);
     }
 }
 
 void audio_quit() {
     int i;
 
-    if (!audioOpen) return;
+    if (!sound_is_open()) return;
     Mix_HaltMusic();
     Mix_HaltChannel(-1);
     Mix_FreeMusic(musicTitle);
@@ -125,7 +91,7 @@ void audio_quit() {
     for (i = 0; i <= DEATHS; i++) Mix_FreeMusic(musicGame[i]);
     for (i = 0; i < SFX_WILLY; i++) Mix_FreeChunk(sfxChunk[i]);
     for (i = 0; i <= WILLY_NOTE_HI - WILLY_NOTE_LO; i++) Mix_FreeChunk(willyChunk[i]);
-    Mix_CloseAudio();
+    sound_close();
 }
 
 static Mix_Music *current_music() {
@@ -133,12 +99,12 @@ static Mix_Music *current_music() {
 }
 
 static void start_music() {
-    if (audioOpen) Mix_PlayMusic(current_music(), musicIndex == MUS_GAME ? -1 : 0);
+    if (sound_is_open()) Mix_PlayMusic(current_music(), musicIndex == MUS_GAME ? -1 : 0);
 }
 
 // Pans an effect channel as the synth did: left and right volumes of 0 to 256.
 static void channel_stereo(int channel, int left, int right) {
-    if (audioOpen) Mix_SetPanning(channel, (Uint8)SDL_clamp(left, 0, 255), (Uint8)SDL_clamp(right, 0, 255));
+    if (sound_is_open()) Mix_SetPanning(channel, (Uint8)SDL_clamp(left, 0, 255), (Uint8)SDL_clamp(right, 0, 255));
 }
 
 static void channel_pan(int channel, int pan) {
@@ -146,13 +112,13 @@ static void channel_pan(int channel, int pan) {
 }
 
 static void play(int channel, Mix_Chunk *chunk, int ms) {
-    if (audioOpen && chunk) Mix_PlayChannelTimed(channel, chunk, 0, ms);
+    if (sound_is_open() && chunk) Mix_PlayChannelTimed(channel, chunk, 0, ms);
 }
 
 // The title and loader tunes play once: when one has finished, the music has stopped, as
 // the synth's EV_END did. Called every frame.
 void audio_update() {
-    if (audioMusicPlaying && musicIndex != MUS_GAME && !(audioOpen && Mix_PlayingMusic())) {
+    if (audioMusicPlaying && musicIndex != MUS_GAME && !(sound_is_open() && Mix_PlayingMusic())) {
         audioMusicPlaying = MUS_STOP;
     }
 }
@@ -169,7 +135,7 @@ void audio_reduce_music_speed() {
 
     if (musicDeaths == DEATHS) return;
     musicDeaths++;
-    if (!gameConfigSlowMusic || !audioOpen || musicIndex != MUS_GAME || !Mix_PlayingMusic()) return;
+    if (!gameConfigSlowMusic || !sound_is_open() || musicIndex != MUS_GAME || !Mix_PlayingMusic()) return;
 
     paused = musicPaused;
 #if HAVE_MUSIC_POSITION
@@ -194,7 +160,7 @@ void audio_willy_sfx(int note, int length) {
 
 void audio_sfx(int sfx) {
     if (sfx == SFX_GAMEOVER || sfx == SFX_DIE) {
-        if (audioOpen) {
+        if (sound_is_open()) {
             Mix_HaltChannel(CH_WILLY);
             Mix_HaltChannel(CH_ITEM);
         }
@@ -228,7 +194,7 @@ void audio_music(int music, int playing) {
     musicIndex = music;
     musicDeaths = 0;
     musicPaused = 0;
-    if (audioOpen) {
+    if (sound_is_open()) {
         Mix_HaltMusic();
         Mix_HaltChannel(-1);
     }
@@ -238,7 +204,7 @@ void audio_music(int music, int playing) {
 // Pauses or resumes the music; effects carry on.
 void audio_play(int playing) {
     audioMusicPlaying = playing;
-    if (!audioOpen) return;
+    if (!sound_is_open()) return;
     if (!playing) {
         if (Mix_PlayingMusic()) {
             Mix_PauseMusic();

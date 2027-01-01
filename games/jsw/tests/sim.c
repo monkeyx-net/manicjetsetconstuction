@@ -103,7 +103,7 @@ static void print_frame(const char *run, int frame) {
     SDL_UnlockTexture(lowres);
     display_begin();
     SDL_RenderCopy(display_renderer(), lowres, NULL, &whole);
-    hires_render(display_renderer(), &whole);
+    hires_render();
     SDL_RenderReadPixels(display_renderer(), NULL, SDL_PIXELFORMAT_ARGB8888, canvas, CANVAS_W * 4);
     printf("%s %d C%08x\n", run, frame, hash((const u8 *)canvas, sizeof canvas));
     save_shot(run, frame);
@@ -253,7 +253,7 @@ int main(int argc, char *argv[]) {
     TTF_Init();
     video_init();
 #ifdef RENDER
-    hires_init(display_renderer());
+    hires_init();
 #endif
     if (asset_problems()[0] != '\0') {
         fprintf(stderr, "sim: %s", asset_problems());

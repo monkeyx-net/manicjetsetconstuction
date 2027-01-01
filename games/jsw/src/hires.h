@@ -2,9 +2,9 @@
 #define HIRES_H
 #include <SDL.h>
 
-void hires_init(SDL_Renderer *renderer);
+void hires_init(void);
 void hires_check_sheets(void);
-int hires_render(SDL_Renderer *renderer, const SDL_Rect *playfield);
+int hires_render(void);
 void hires_quit(void);
 
 #endif

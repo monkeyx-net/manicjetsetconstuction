@@ -153,7 +153,11 @@ void sheet_draw_part(const SHEET *sheet, int frame, const SDL_Rect *part, int x,
     } else {
         SDL_SetTextureColorMod(sheet->texture, ink.r, ink.g, ink.b);
     }
-    SDL_RenderCopyEx(display_renderer(), sheet->texture, &src, &dst, 0, NULL, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    if (flip) {
+        SDL_RenderCopyEx(display_renderer(), sheet->texture, &src, &dst, 0, NULL, SDL_FLIP_HORIZONTAL);
+    } else {
+        SDL_RenderCopy(display_renderer(), sheet->texture, &src, &dst);     // the software renderer's fast path
+    }
 }
 
 void sheet_draw(const SHEET *sheet, int frame, int x, int y, SDL_Color ink, int flip) {

@@ -193,7 +193,7 @@ static void main_loop_iteration() {
 
     display_begin();
     SDL_RenderCopy(sdlRenderer, sdlTexture, NULL, &canvasRect);
-    hires_render(sdlRenderer, &canvasRect);
+    hires_render();
 
     if (screenshotPath && screenshotFrames <= 0) {
         display_save_png(screenshotPath);
@@ -294,7 +294,7 @@ int main(int argc, char *argv[]) {
     video_init();
     audio_init();
     IMG_Init(IMG_INIT_PNG);
-    hires_init(sdlRenderer);
+    hires_init();
 
     input_init(!noSticks);
 

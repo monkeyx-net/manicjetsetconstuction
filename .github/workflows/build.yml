@@ -1,0 +1,31 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Each game is built, checked and released on its own (see game.yml). Its release tag is
+# its prefix plus the top version in its CHANGELOG.md, e.g. mm-v0.0.10.
+jobs:
+  mm:
+    uses: ./.github/workflows/game.yml
+    permissions:
+      contents: write
+    with:
+      dir: mm
+      name: ManicMiner
+      binary: manicminer
+      tag_prefix: mm-
+
+  jsw:
+    uses: ./.github/workflows/game.yml
+    permissions:
+      contents: write
+    with:
+      dir: jsw
+      name: JetSetWilly
+      binary: jetsetwilly
+      tag_prefix: jsw-

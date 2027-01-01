@@ -1,24 +1,42 @@
-name: Build
+name: Game
 
+# Builds one game in games/<dir> (with the engine it links), checks its gameplay, and
+# publishes a release when its CHANGELOG.md has a version that has no release yet.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      dir:
+        description: Folder under games/
+        required: true
+        type: string
+      name:
+        description: Name used for archives and the release title
+        required: true
+        type: string
+      binary:
+        description: Executable the Makefile builds
+        required: true
+        type: string
+      tag_prefix:
+        description: Prefix of the release tag
+        required: true
+        type: string
 
 env:
-  GAME_NAME: "JetSetWilly"
+  GAME_NAME: ${{ inputs.name }}
+  GAME_DIR: games/${{ inputs.dir }}
 
 # ─────────────────────────────────────────────────────────────────────────────
 jobs:
-
   # ---------------------------------------------------------------------------
   # 0. Read version from CHANGELOG.md; skip everything if already released
   # ---------------------------------------------------------------------------
   version:
     name: Read version
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: games/${{ inputs.dir }}
     outputs:
       tag:     ${{ steps.read.outputs.tag }}
       version: ${{ steps.read.outputs.version }}
@@ -36,11 +54,12 @@ jobs:
         run: |
           VERSION=$(grep -m1 '^### ' CHANGELOG.md \
             | sed -E 's/^### (v[0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          TAG="${{ inputs.tag_prefix }}${VERSION}"
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "tag=${VERSION}"     >> $GITHUB_OUTPUT
+          echo "tag=${TAG}"         >> $GITHUB_OUTPUT
 
           if [ "${{ github.event_name }}" = "push" ] && \
-             gh release view "${VERSION}" > /dev/null 2>&1; then
+             gh release view "${TAG}" > /dev/null 2>&1; then
             echo "exists=true"  >> $GITHUB_OUTPUT
           else
             echo "exists=false" >> $GITHUB_OUTPUT
@@ -56,6 +75,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     # A macOS failure must not hold back the release of the other builds.
     continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
+    defaults:
+      run:
+        working-directory: games/${{ inputs.dir }}
     strategy:
       fail-fast: false
       matrix:
@@ -82,9 +104,9 @@ jobs:
         uses: actions/cache@v3
         with:
           path: /home/runner/.ccache
-          key: linux-ccache-${{ hashFiles('**/build.yml') }}
+          key: linux-${{ matrix.arch }}-${{ inputs.dir }}-ccache-${{ hashFiles('.github/workflows/*.yml') }}
           restore-keys: |
-            linux-ccache-
+            linux-${{ matrix.arch }}-${{ inputs.dir }}-ccache-
 
       - name: Add Homebrew bin to PATH
         if: startsWith(matrix.os, 'macos')
@@ -103,9 +125,9 @@ jobs:
         uses: actions/cache@v3
         with:
           path: /Users/runner/.ccache
-          key: macos-ccache-${{ hashFiles('**/build.yml') }}
+          key: macos-${{ inputs.dir }}-ccache-${{ hashFiles('.github/workflows/*.yml') }}
           restore-keys: |
-            macos-ccache-
+            macos-${{ inputs.dir }}-ccache-
 
       - name: Build (Linux)
         if: startsWith(matrix.os, 'ubuntu')
@@ -114,7 +136,7 @@ jobs:
           CXX: "ccache g++"
         run: make
 
-      # The headless sim plays every room; its output must match tests/sim.sha256
+      # The headless sim plays every level; its output must match tests/sim.sha256
       - name: Check gameplay is unchanged (Linux)
         if: startsWith(matrix.os, 'ubuntu')
         run: make sim-check
@@ -132,13 +154,12 @@ jobs:
         run: |
           OS_LOWER=$(echo "${{ runner.os }}" | tr '[:upper:]' '[:lower:]')
           ARCHIVE="${{ env.GAME_NAME }}-${OS_LOWER}-${ARCH}.tar.gz"
-          tar czf "${ARCHIVE}" jetsetwilly levels.json gfx sfx
-          echo "ARCHIVE_PATH=${ARCHIVE}" >> $GITHUB_ENV
+          tar czf "${ARCHIVE}" ${{ inputs.binary }} levels.json gfx sfx
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.GAME_NAME }}-${{ runner.os }}-${{ matrix.arch }}
-          path: "*.tar.gz"
+          path: ${{ env.GAME_DIR }}/*.tar.gz
 
   # ---------------------------------------------------------------------------
   # 2. Windows x64
@@ -148,6 +169,9 @@ jobs:
     needs: version
     if: needs.version.outputs.exists == 'false' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: games/${{ inputs.dir }}
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
@@ -167,21 +191,19 @@ jobs:
       - name: Build
         shell: msys2 {0}
         run: |
-          make TARGET=jetsetwilly.exe
+          make TARGET=${{ inputs.binary }}.exe
           # Copy every MinGW DLL the exe depends on (SDL2 libs plus png/ogg/freetype etc.)
-          ldd jetsetwilly.exe | grep -i '/mingw64/' | awk '{print $3}' | xargs -I{} cp {} .
+          ldd ${{ inputs.binary }}.exe | grep -i '/mingw64/' | awk '{print $3}' | xargs -I{} cp {} .
       - name: Package archive
         shell: msys2 {0}
-        env:
-          GAME_NAME: ${{ env.GAME_NAME }}
         run: |
           mkdir -p "${GAME_NAME}-windows-x64"
-          cp -r jetsetwilly.exe *.dll levels.json gfx sfx "${GAME_NAME}-windows-x64/"
+          cp -r ${{ inputs.binary }}.exe *.dll levels.json gfx sfx "${GAME_NAME}-windows-x64/"
           zip -9 -r "${GAME_NAME}-windows-x64.zip" "${GAME_NAME}-windows-x64/"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.GAME_NAME }}-Windows-x64
-          path: "*.zip"
+          path: ${{ env.GAME_DIR }}/*.zip
 
   # ---------------------------------------------------------------------------
   # 3. Web (Emscripten)
@@ -191,6 +213,9 @@ jobs:
     needs: version
     if: needs.version.outputs.exists == 'false' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: games/${{ inputs.dir }}
     steps:
       - uses: actions/checkout@v4
       - uses: emscripten-core/setup-emsdk@v11
@@ -201,10 +226,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.GAME_NAME }}-Web
-          path: "*.zip"
+          path: ${{ env.GAME_DIR }}/*.zip
 
   # ---------------------------------------------------------------------------
-  # 4. Publish GitHub Release with all artifacts
+  # 4. Publish GitHub Release with this game's artifacts
   # ---------------------------------------------------------------------------
   release:
     name: Publish GitHub Release
@@ -220,9 +245,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download all build artifacts
+      - name: Download this game's build artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: ${{ env.GAME_NAME }}-*
           merge-multiple: true
           path: artifacts/
 
@@ -234,12 +260,11 @@ jobs:
 
       - name: Extract release notes from CHANGELOG.md
         run: |
-          VERSION="${{ needs.version.outputs.version }}"
           # Extract the Tech Specs block (top of file up to first ---)
-          awk '/^---$/{exit} {print}' CHANGELOG.md > release_notes.txt
+          awk '/^---$/{exit} {print}' "${GAME_DIR}/CHANGELOG.md" > release_notes.txt
           echo "" >> release_notes.txt
           echo "---" >> release_notes.txt
-          echo "Full changelog: [CHANGELOG.md](CHANGELOG.md)" >> release_notes.txt
+          echo "Full changelog: [CHANGELOG.md](${GAME_DIR}/CHANGELOG.md)" >> release_notes.txt
 
       - name: Create GitHub Release
         env:
@@ -247,7 +272,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           gh release create "${TAG}" \
-            --title "${{ env.GAME_NAME }} ${TAG}" \
+            --title "${{ env.GAME_NAME }} ${{ needs.version.outputs.version }}" \
             --notes-file release_notes.txt \
             artifacts/*.tar.gz \
             artifacts/*.zip

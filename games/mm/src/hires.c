@@ -1,448 +1,268 @@
 #include <SDL.h>
-#include <SDL_image.h>
-#include <SDL_ttf.h>
 #include <stdio.h>
-#include <string.h>
 #include "misc.h"
 #include "game.h"
 #include "video.h"
 #include "hires.h"
 #include "assets.h"
+#include "display.h"
+#include "sheet.h"
+#include "text.h"
 
-#define HR_W  512
-#define HR_H  256
+// The playfield at 512×256, drawn on the canvas from the sheets in gfx/sprites/ (each with a
+// JSON file beside it, see engine/sheet.h), over the low-res screen's status bar. While the
+// miner dies or between levels everything is drawn in the effect's paper and ink colours
+// (lives_get_colours, trans_get_colours).
 
-static SDL_Texture *hr_tiles;
-static SDL_Texture *title_miner_tex;
-static SDL_Texture *live_miner_tex;
+#define PLAY_W  512
+#define PLAY_H  256
+
+enum { HR_MINER, HR_NPCS, HR_PORTAL, HR_BOOT, HR_TILES, HR_SHEETS };
+static SHEET       *sheet[HR_SHEETS];
+
 static int          lives_seq_idx  = 0;
 static int          lives_seq_tick = 0;
-static TTF_Font    *fps_font      = NULL;
-static SDL_Texture *fps_tex       = NULL;
-static int          fps_tex_w      = 0;
-static int          fps_tex_h      = 0;
-static int          fps_value     = -1;
+static FONT        *fps_font;
+static char         fps_text[16];
 static int          fps_frames    = 0;
 static Uint32       fps_last_tick  = 0;
 
-typedef struct { Uint32 *px; int w, h; } HrSprite;
-enum { HR_MINER, HR_NPCS, HR_PORTAL, HR_BOOT, HR_TILES, HR_SPRITE_COUNT };
-static HrSprite spr[HR_SPRITE_COUNT];
-
-// How blit_sprite colours a 32×32 cell: a sheet pixel is "set" when its alpha is at least 128.
-typedef enum {
-    BLIT_SOLID,     // set pixels become col
-    BLIT_TINT,      // set pixels become col, keeping the sheet pixel's alpha
-    BLIT_SOURCE,    // set pixels keep their sheet colour, fully opaque
-    BLIT_CUTOUT,    // as BLIT_SOURCE, and unset pixels become transparent
-    BLIT_TWO_TONE   // set pixels become col, unset pixels become bg
-} BLIT_MODE;
-
-// Copies the 32×32 cell at sheet pixel (sx, sy) to (hx, hy) in buf, optionally mirrored.
-// BLIT_CUTOUT and BLIT_TWO_TONE write every pixel of the cell; the other modes only set pixels.
-static void blit_sprite(Uint32 *buf, int pitch32, const HrSprite *s, int sx, int sy,
-                        int hx, int hy, int mirror, BLIT_MODE mode, Uint32 col, Uint32 bg) {
-    int r, c;
-    for (r = 0; r < 32; r++) {
-        const Uint32 *src = s->px + (sy + r) * s->w + sx;
-        Uint32       *dst = buf + (hy + r) * pitch32 + hx;
-        for (c = 0; c < 32; c++) {
-            Uint32 p   = src[mirror ? 31 - c : c];
-            int    set = (p >> 24) >= 128;
-            switch (mode) {
-              case BLIT_SOLID:    if (set) dst[c] = col;                                      break;
-              case BLIT_TINT:     if (set) dst[c] = (p & 0xff000000u) | (col & 0x00ffffffu);  break;
-              case BLIT_SOURCE:   if (set) dst[c] = p | 0xff000000u;                          break;
-              case BLIT_CUTOUT:   dst[c] = set ? (p | 0xff000000u) : 0;                       break;
-              case BLIT_TWO_TONE: dst[c] = set ? col : bg;                                    break;
-            }
-        }
-    }
-}
-
-static Uint32 ColourARGB(u8 idx) {
+static SDL_Color colour(u8 idx) {
     const COLOUR *c = &video_colour[idx & 0xf];
-    return 0xff000000u | ((Uint32)c->r << 16) | ((Uint32)c->g << 8) | c->b;
+    return (SDL_Color){c->r, c->g, c->b, 0xff};
 }
 
-// Tiles overlapped by sprites drawn last frame; they are redrawn to erase the sprites
-// before this frame's are drawn.
-static u8 sprite_cover[512];
-
-// Records the tiles a 32×32 sprite at (hx, hy) overlaps.
-static void cover_sprite(int hx, int hy) {
-    int r, c;
-    for (r = hy / 16; r <= (hy + 31) / 16; r++)
-        for (c = hx / 16; c <= (hx + 31) / 16; c++)
-            if (r >= 0 && r < 16 && c >= 0 && c < 32)
-                sprite_cover[r * 32 + c] = 1;
+static void fill(int x, int y, int w, int h, SDL_Color c) {
+    display_fill(&(SDL_Rect){x, y, w, h}, c);
 }
 
-// The effect colours used for the previous frame, so a change redraws every tile.
-static int fx_last;
-static u8  fx_last_paper, fx_last_ink;
-
-// Draws the level's 16×16 cell for a gfx slot from tiles.png (a row per level): set pixels in
-// ink, clear in paper, and rows outside r0..r1-1 (counted in 8-row units) in bg. Slot -1 is a
-// blank tile. A conveyor's rows 0-1 and 4-5 scroll 4 px per phase in opposite directions.
-static void draw_tile(Uint32 *buf, int pitch32, int tx, int ty, int slot, int type,
-                      int r0, int r1, Uint32 ink, Uint32 paper, Uint32 bg) {
-    const HrSprite *s    = &spr[HR_TILES];
-    const Uint32   *cell = s->px + game_level * 16 * s->w + (slot < 0 ? 0 : slot) * 16;
-    int left = type == T_CONVEYL ? 0 : type == T_CONVEYR ? 2 : -1;
-    int step = 4 * level_conveyor_phase();
-    int r, c, shift;
-    for (r = 0; r < 16; r++) {
-        shift = left < 0 ? 0 : r / 2 == left ? step : r / 2 == 2 - left ? 16 - step : 0;
-        for (c = 0; c < 16; c++)
-            buf[(ty + r) * pitch32 + tx + c] = r < r0 * 2 || r >= r1 * 2 ? bg
-                : slot >= 0 && (cell[r * s->w + ((c + shift) & 15)] >> 24) >= 128 ? ink : paper;
-    }
-}
-
-void hires_init(SDL_Renderer *renderer) {
-    hr_tiles = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
-                                SDL_TEXTUREACCESS_STREAMING, HR_W, HR_H);
-    if (hr_tiles)
-        SDL_SetTextureBlendMode(hr_tiles, SDL_BLENDMODE_BLEND);
-    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-
-    static const char *paths[HR_SPRITE_COUNT] = {
+void hires_init(void) {
+    static const char *paths[HR_SHEETS] = {
         "gfx/sprites/miner.png", "gfx/sprites/npcs.png",
         "gfx/sprites/portals.png", "gfx/sprites/boot.png", "gfx/sprites/tiles.png"
     };
     int i;
-    for (i = 0; i < HR_SPRITE_COUNT; i++)
-        spr[i].px = video_load_sprite_png(paths[i], &spr[i].w, &spr[i].h);
 
-    fps_font = TTF_OpenFont("gfx/fonts/pixeldroidConsoleRegular.otf", 64);
-    if (!fps_font)
-        asset_problem("Cannot load gfx/fonts/pixeldroidConsoleRegular.otf: %s", TTF_GetError());
-
-    title_miner_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
-                                      SDL_TEXTUREACCESS_STREAMING, 32, 32);
-    if (title_miner_tex)
-        SDL_SetTextureBlendMode(title_miner_tex, SDL_BLENDMODE_BLEND);
-
-    live_miner_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
-                                     SDL_TEXTUREACCESS_STREAMING, 32, 32);
-    if (live_miner_tex)
-        SDL_SetTextureBlendMode(live_miner_tex, SDL_BLENDMODE_BLEND);
+    for (i = 0; i < HR_SHEETS; i++)
+        sheet[i] = sheet_load(paths[i]);
+    fps_font = text_open("gfx/fonts/pixeldroidConsoleRegular.otf", 32, TEXT_SMOOTH);
 }
 
-// Reports a sprite sheet smaller than w×h pixels.
-static void check_sheet(int which, const char *name, int w, int h, const char *why) {
-    if (spr[which].px && (spr[which].w < w || spr[which].h < h))
-        asset_problem("gfx/sprites/%s is %dx%d, must be at least %dx%d (%s)",
-                      name, spr[which].w, spr[which].h, w, h, why);
+// Reports a sheet whose cells are not w×h or that has fewer than `frames` of them.
+static void check_sheet(int which, const char *name, int w, int h, int frames, const char *why) {
+    if (!sheet[which]) return;
+    if (sheet_cell_w(sheet[which]) != w || sheet_cell_h(sheet[which]) != h)
+        asset_problem("gfx/sprites/%s: cells must be %dx%d", name, w, h);
+    else if (sheet_frames(sheet[which]) < frames)
+        asset_problem("gfx/sprites/%s has %d frames, must have at least %d (%s)", name,
+                      sheet_frames(sheet[which]), frames, why);
 }
 
 // Checks the sprite sheets have a cell for everything levels.json uses. Called once the
 // levels are loaded, so rendering never has to skip a sprite.
 void hires_check_sheets(void) {
-    check_sheet(HR_MINER, "miner.png", 4 * 32, 32, "4 frames");
-    check_sheet(HR_NPCS, "npcs.png", 8 * 32, npcs_sprite_count() * 32, "8 frames per levels.json sprite");
-    check_sheet(HR_PORTAL, "portals.png", 32, (num_levels + 1) * 32, "a portal per level, then the swordfish");
-    check_sheet(HR_BOOT, "boot.png", 2 * 32, 32, "boot and plinth");
-    check_sheet(HR_TILES, "tiles.png", MAX_SLOTS * 16, num_levels * 16, "16 tiles per level");
+    check_sheet(HR_MINER, "miner.png", 32, 32, 4, "4 frames");
+    check_sheet(HR_NPCS, "npcs.png", 32, 32, npcs_sprite_count() * 8, "8 frames per levels.json sprite");
+    check_sheet(HR_PORTAL, "portals.png", 32, 32, num_levels + 1, "a portal per level, then the swordfish");
+    check_sheet(HR_BOOT, "boot.png", 32, 32, 2, "plinth and boot");
+    check_sheet(HR_TILES, "tiles.png", 16, 16, num_levels * MAX_SLOTS, "16 tiles per level");
 }
 
 void hires_quit(void) {
     int i;
-    if (hr_tiles) { SDL_DestroyTexture(hr_tiles); hr_tiles = NULL; }
-    if (title_miner_tex) { SDL_DestroyTexture(title_miner_tex); title_miner_tex = NULL; }
-    if (live_miner_tex)  { SDL_DestroyTexture(live_miner_tex);  live_miner_tex  = NULL; }
-    if (fps_tex)        { SDL_DestroyTexture(fps_tex);        fps_tex        = NULL; }
-    if (fps_font)       { TTF_CloseFont(fps_font);            fps_font       = NULL; }
-    for (i = 0; i < HR_SPRITE_COUNT; i++) {
-        if (spr[i].px) { SDL_free(spr[i].px); spr[i].px = NULL; }
+
+    for (i = 0; i < HR_SHEETS; i++) {
+        sheet_free(sheet[i]);
+        sheet[i] = NULL;
     }
+    text_close(fps_font);
+    fps_font = NULL;
 }
 
-// Composites the 512×256 hi-res tile layer with NPC, miner, portal, and game-over sprites,
-// then blits the result and the low-res HUD strip to the SDL renderer viewport. This is the
-// only renderer of the playfield: while the miner dies or between levels, everything is
-// drawn in the effect's paper and ink colours (lives_get_colours, trans_get_colours).
-void hires_render(SDL_Renderer *renderer, SDL_Texture *gameTexture,
-                  const SDL_Rect *viewport) {
-    void   *pixels;
-    int     pitch, pitch32;
-    Uint32 *buf;
-    int     i, r, c;
-    int     tile_h, hud_h;
-    SDL_Rect tileVP, hudSrc, hud_vp;
-    int     fx;
-    u8      fx_paper = 0, fx_ink = 0;
+// The tiles in two passes, all the paper and then all the ink, as a renderer batches runs
+// of the same kind of drawing. Each tile draws its rows top..bottom-1 (counted in low-res
+// rows) in paper and ink from its gfx slot in tiles.png (a row per level), and the rest in
+// bg. Slot -1 is a blank tile. A conveyor's low-res rows 0 and 2 scroll 4 px per phase in
+// opposite directions. On The Final Barrier void tiles are left clear, to show the title
+// picture in the low-res screen beneath.
+static void draw_tiles(int fx, u8 fx_paper, u8 fx_ink) {
+    SDL_Color   bg = colour(fx ? fx_paper : level_get_bg());
+    int         pass, i, k, step = 4 * level_conveyor_phase();
 
-    if (!hr_tiles) return;
-
-    tile_h  = viewport->h * 128 / 192;
-    hud_h   = viewport->h - tile_h;
-    tileVP = (SDL_Rect){ viewport->x, viewport->y,          viewport->w, tile_h };
-    hudSrc = (SDL_Rect){ 0,           128,          256,                     64 };
-    hud_vp  = (SDL_Rect){ viewport->x, viewport->y + tile_h,  viewport->w, hud_h  };
-
-    SDL_LockTexture(hr_tiles, NULL, &pixels, &pitch);
-    buf     = (Uint32 *)pixels;
-    pitch32 = pitch / 4;
-
-    fx = lives_get_colours(&fx_paper, &fx_ink) || trans_get_colours(&fx_paper, &fx_ink);
-    if (fx != fx_last || (fx && (fx_paper != fx_last_paper || fx_ink != fx_last_ink)))
-        level_mark_all_hires_dirty();
-    fx_last       = fx;
-    fx_last_paper = fx_paper;
-    fx_last_ink   = fx_ink;
-
-    if (game_is_gameover()) {
-        for (r = 0; r < HR_H; r++)
-            for (c = 0; c < HR_W; c++)
-                buf[r * pitch32 + c] = 0x00000000u;
-        for (i = 0; i < 512; i++)
-            level_clear_hires_dirty(i);
-        memset(sprite_cover, 0, sizeof sprite_cover);
-    } else {
-        Uint32 bg_col = ColourARGB(fx ? fx_paper : level_get_bg());
-
+    for (pass = 0; pass < 2; pass++) {
         for (i = 0; i < 512; i++) {
             TILE_RENDER t;
-            int col = i % 32;
-            int row = i / 32;
-            int tx  = col * 16;
-            int ty  = row * 16;
-            int top = 0, bottom = 8;
-            Uint32 paper_col, ink_col;
+            int         tx = i % 32 * 16, ty = i / 32 * 16, top = 0, bottom = 8, frame, left;
+            SDL_Color   paper, ink;
 
             level_get_render_tile(i, &t);
-
-            // Items change colour every frame, so they are always redrawn.
-            int animated = level_tile_is_animated(t.type, t.data) || t.type == T_ITEM;
-            if (!level_is_hires_dirty(i) && !animated && !sprite_cover[i])
-                continue;
-            level_clear_hires_dirty(i);
-
             if (t.type == T_VOID) {
-                Uint32 fill_col = (game_level == TWENTY) ? 0x00000000u : bg_col;
-                for (r = 0; r < 16; r++)
-                    for (c = 0; c < 16; c++)
-                        buf[(ty + r) * pitch32 + (tx + c)] = fill_col;
+                if (pass == 0 && game_level != TWENTY) fill(tx, ty, 16, 16, bg);
                 continue;
             }
-
-            if (fx) {
-                paper_col = bg_col;
-                ink_col   = ColourARGB(fx_ink);
-            } else {
-                paper_col = (t.type == T_SPACE && (t.data & B_BEAM)) ? ColourARGB(6) : ColourARGB(t.paper);
-                ink_col   = ColourARGB(t.ink);
-            }
-
             if (t.shape == SHAPE_TOP_ROWS)
                 bottom = t.data < 0 ? 0 : t.data > 8 ? 8 : t.data;
             else if (t.shape == SHAPE_BOTTOM_ROWS)
                 top = t.data < 0 ? 0 : t.data > 8 ? 8 : t.data;
 
-            draw_tile(buf, pitch32, tx, ty, t.slot, t.type, top, bottom, ink_col, paper_col, bg_col);
-        }
-        memset(sprite_cover, 0, sizeof sprite_cover);
-
-        {
-            NPC_RENDER bots[8];
-            const HrSprite *npcs = &spr[HR_NPCS];
-            npcs_get_render_data(bots);
-            for (i = 0; i < 8; i++) {
-                int    gfx, frame, hx, hy;
-                Uint32 ink;
-
-                if (!bots[i].active) continue;
-
-                gfx   = bots[i].gfx;
-                frame = bots[i].frame;
-                hx    = bots[i].x * 2;
-                hy    = bots[i].y * 2;
-                ink   = ColourARGB(fx ? fx_ink : bots[i].ink);
-
-                // Much of npcs.png is only half opaque. On most levels that shows the
-                // border colour through; The Final Barrier shows the title picture layer
-                // instead, so its NPCs are drawn solid.
-                blit_sprite(buf, pitch32, npcs, frame * 32, gfx * 32, hx, hy, bots[i].mirror,
-                            fx || game_level == TWENTY ? BLIT_SOLID : BLIT_TINT, ink, 0);
-                cover_sprite(hx, hy);
+            if (pass == 0) {
+                paper = fx ? bg : colour(t.type == T_SPACE && (t.data & B_BEAM) ? 6 : t.paper);
+                if (top > 0 || bottom < 8) fill(tx, ty, 16, 16, bg);
+                if (bottom > top) fill(tx, ty + top * 2, 16, (bottom - top) * 2, paper);
+                continue;
             }
-        }
-
-        {
-            MINER_RENDER m;
-            const HrSprite *miner = &spr[HR_MINER];
-            int hx, hy;
-
-            miner_get_render_data(&m);
-            if (game_is_victory()) {
-                PORTAL_RENDER p;
-                portal_get_render_data(&p);
-                hx = p.x * 16;
-                hy = p.y * 16 - 32;
-            } else {
-                hx = m.x * 2;
-                hy = m.y * 2;
+            if (t.slot < 0 || bottom <= top) continue;
+            ink = colour(fx ? fx_ink : t.ink);
+            frame = game_level * MAX_SLOTS + t.slot;
+            left = t.type == T_CONVEYL ? 0 : t.type == T_CONVEYR ? 2 : -1;
+            if (left < 0) {
+                sheet_draw_part(sheet[HR_TILES], frame, &(SDL_Rect){0, top * 2, 16, (bottom - top) * 2},
+                                tx, ty + top * 2, ink, 0);
+                continue;
             }
-            blit_sprite(buf, pitch32, miner, (m.sprite_idx & 3) * 32, 0, hx, hy,
-                        m.mirror, fx ? BLIT_SOLID : BLIT_SOURCE, ColourARGB(fx_ink), 0);
-            cover_sprite(hx, hy);
-        }
-
-        {
-            PORTAL_RENDER p;
-            const HrSprite *portal = &spr[HR_PORTAL];
-            portal_get_render_data(&p);
-            int    sy_base = (p.show_swordfish ? num_levels : game_level) * 32;
-            if (p.gfx) {
-                int    px      = p.x * 16;
-                int    py      = p.y * 16;
-                Uint32 set_col = ColourARGB(fx ? fx_ink   : p.colour[p.flash]);
-                Uint32 clr_col = ColourARGB(fx ? fx_paper : p.colour[p.flash ^ 1]);
-
-                if (p.show_swordfish)
-                    blit_sprite(buf, pitch32, portal, 0, sy_base, px, py, 0, BLIT_SOURCE, 0, 0);
-                else
-                    blit_sprite(buf, pitch32, portal, 0, sy_base, px, py, 0, BLIT_TWO_TONE, set_col, clr_col);
-                cover_sprite(px, py);
-            }
-        }
-    }
-
-     {
-        GAMEOVER_RENDER g;
-        const HrSprite *boot = &spr[HR_BOOT];
-        gameover_get_render_data(&g);
-        if (g.active) {
-            Uint32 white  = ColourARGB(0x7);
-            Uint32 black  = 0xff000000u;
-            int    col_x   = g.boot_x * 2;
-            int    boot_py = g.boot_visible ? (g.boot_y * 2) : (96 * 2);
-
-            blit_sprite(buf, pitch32, boot, 0, 0, col_x, 112 * 2, 0, BLIT_SOLID, white, 0);
-
-            if (g.boot_visible)
-                blit_sprite(buf, pitch32, &spr[HR_MINER], 0, 0, col_x + 8, 96 * 2, 0, BLIT_SOURCE, 0, 0);
-
-            for (r = 0; r < boot_py && r < HR_H; r++)
-                for (c = 4; c < 20; c++) {
-                    Uint32 pix = (((col_x + c) >> 1) + (r >> 1)) & 1 ? white : black;
-                    buf[r * pitch32 + col_x + c] = pix;
-                }
-
-            blit_sprite(buf, pitch32, boot, 32, 0, col_x, boot_py, 0, BLIT_SOLID, white, 0);
-        }
-    }
-
-    SDL_UnlockTexture(hr_tiles);
-
-    if (game_level == TWENTY || game_is_gameover()) {
-        SDL_Rect tileSrc = { 0, 0, 256, 128 };
-        SDL_RenderCopy(renderer, gameTexture, &tileSrc, &tileVP);
-    }
-    SDL_RenderCopy(renderer, hr_tiles, NULL, &tileVP);
-
-    SDL_RenderCopy(renderer, gameTexture, &hudSrc, &hud_vp);
-
-    if (live_miner_tex) {
-        void *px; int pitch, l;
-
-        int frame_changed = 0;
-        if (++lives_seq_tick >= 8) {
-            lives_seq_tick = 0;
-            lives_seq_idx  = (lives_seq_idx + 1) & 7;
-            frame_changed = 1;
-        }
-        int frame_idx = lives_seq_idx & 3;
-        int mirror   = (lives_seq_idx >= 4);
-
-        if (frame_changed && SDL_LockTexture(live_miner_tex, NULL, &px, &pitch) == 0) {
-            blit_sprite((Uint32 *)px, pitch / 4, &spr[HR_MINER], frame_idx * 32, 0, 0, 0,
-                        mirror, BLIT_CUTOUT, 0, 0);
-            SDL_UnlockTexture(live_miner_tex);
-        }
-
-        {
-            SDL_Rect dst;
-            dst.w = 16 * hud_vp.w / 256;
-            dst.h = 16 * hud_vp.h / 64;
-            dst.y = hud_vp.y + 22 * hud_vp.h / 64;
-            for (l = 0; l < game_lives - 1; l++) {
-                dst.x = hud_vp.x + (4 + l * 16) * hud_vp.w / 256;
-                SDL_RenderCopy(renderer, live_miner_tex, NULL, &dst);
+            for (k = top; k < bottom; k++) {    // pixel c shows the tile's pixel (c + turn) & 15
+                int turn = (k == left ? step : k == 2 - left ? 16 - step : 0) & 15;
+                sheet_draw_part(sheet[HR_TILES], frame, &(SDL_Rect){turn, k * 2, 16 - turn, 2}, tx, ty + k * 2, ink, 0);
+                if (turn)
+                    sheet_draw_part(sheet[HR_TILES], frame, &(SDL_Rect){0, k * 2, turn, 2}, tx + 16 - turn, ty + k * 2,
+                                    ink, 0);
             }
         }
     }
 }
 
-// Draws the hi-res miner.png sprite at the title screen position (ZX pixel 236,80)
-// with a transparent background, matching the scale used during gameplay.
-void hires_draw_title_miner(SDL_Renderer *renderer, const SDL_Rect *viewport) {
-    MINER_RENDER m;
-    const HrSprite *miner = &spr[HR_MINER];
-    void *px;
-    int   pitch;
+// NPCs are drawn solid: npcs.png has soft edges, but its pixels at alpha 128 or more are
+// drawn fully in the NPC's ink (and the rest left clear), as they always looked.
+static void draw_npcs(int fx, u8 fx_ink) {
+    NPC_RENDER bots[8];
+    int        i;
 
-    if (!title_miner_tex) return;
+    npcs_get_render_data(bots);
+    for (i = 0; i < 8; i++) {
+        if (!bots[i].active) continue;
+        sheet_draw(sheet[HR_NPCS], bots[i].gfx * 8 + bots[i].frame, bots[i].x * 2, bots[i].y * 2,
+                   colour(fx ? fx_ink : bots[i].ink),
+                   (bots[i].mirror ? SHEET_FLIP : 0) | SHEET_SOLID);
+    }
+}
+
+// The miner in his own colours, or solid in the effect's ink; at the portal once the game
+// is won.
+static void draw_miner(int fx, u8 fx_ink) {
+    MINER_RENDER m;
+    int          hx, hy;
+
+    miner_get_render_data(&m);
+    if (game_is_victory()) {
+        PORTAL_RENDER p;
+        portal_get_render_data(&p);
+        hx = p.x * 16;
+        hy = p.y * 16 - 32;
+    } else {
+        hx = m.x * 2;
+        hy = m.y * 2;
+    }
+    sheet_draw(sheet[HR_MINER], m.sprite_idx & 3, hx, hy, colour(fx_ink),
+               (m.mirror ? SHEET_FLIP : 0) | (fx ? SHEET_SOLID : 0));
+}
+
+// The portal in two colours that swap as it flashes, or the swordfish in its own.
+static void draw_portal(int fx, u8 fx_paper, u8 fx_ink) {
+    PORTAL_RENDER p;
+    int           px, py;
+
+    portal_get_render_data(&p);
+    if (!p.gfx) return;
+    px = p.x * 16;
+    py = p.y * 16;
+    if (p.show_swordfish) {
+        sheet_draw(sheet[HR_PORTAL], num_levels, px, py, colour(0), 0);
+    } else {
+        fill(px, py, 32, 32, colour(fx ? fx_paper : p.colour[p.flash ^ 1]));
+        sheet_draw(sheet[HR_PORTAL], game_level, px, py, colour(fx ? fx_ink : p.colour[p.flash]), SHEET_SOLID);
+    }
+}
+
+// The boot coming down on the miner, on his plinth, with its leg (a 2×2 checker) above it.
+static void draw_gameover(void) {
+    GAMEOVER_RENDER g;
+    SDL_Color       white = colour(0x7), black = {0, 0, 0, 0xff};
+    int             col_x, boot_py, r, c;
+
+    gameover_get_render_data(&g);
+    if (!g.active) return;
+    col_x = g.boot_x * 2;
+    boot_py = g.boot_visible ? g.boot_y * 2 : 96 * 2;
+    if (boot_py > PLAY_H) boot_py = PLAY_H;
+
+    sheet_draw(sheet[HR_BOOT], 0, col_x, 112 * 2, white, SHEET_SOLID);
+    if (g.boot_visible)
+        sheet_draw(sheet[HR_MINER], 0, col_x + 8, 96 * 2, white, 0);
+
+    fill(col_x + 4, 0, 16, boot_py, black);
+    for (r = 0; r < boot_py; r += 2)
+        for (c = 4; c < 20; c += 2)
+            if ((((col_x + c) >> 1) + (r >> 1)) & 1)
+                fill(col_x + c, r, 2, r + 1 < boot_py ? 2 : 1, white);
+
+    sheet_draw(sheet[HR_BOOT], 1, col_x, boot_py, white, SHEET_SOLID);
+}
+
+// The spare lives in the status bar, walking: the frame moves on every 8 drawn frames.
+static void draw_lives(void) {
+    int l;
+
+    if (++lives_seq_tick >= 8) {
+        lives_seq_tick = 0;
+        lives_seq_idx  = (lives_seq_idx + 1) & 7;
+    }
+    for (l = 0; l < game_lives - 1; l++)
+        sheet_draw(sheet[HR_MINER], lives_seq_idx & 3, (4 + l * 16) * 2, PLAY_H + 22 * 2, colour(0),
+                   lives_seq_idx >= 4 ? SHEET_FLIP : 0);
+}
+
+// Draws the playfield and the low-res status bar on the canvas. On The Final Barrier and at
+// game over, the low-res playfield is drawn first, to show where the hi-res one is clear.
+void hires_render(SDL_Texture *lowres) {
+    int fx;
+    u8  fx_paper = 0, fx_ink = 0;
+
+    fx = lives_get_colours(&fx_paper, &fx_ink) || trans_get_colours(&fx_paper, &fx_ink);
+
+    if (game_level == TWENTY || game_is_gameover())
+        SDL_RenderCopy(display_renderer(), lowres, &(SDL_Rect){0, 0, 256, 128}, &(SDL_Rect){0, 0, PLAY_W, PLAY_H});
+    if (!game_is_gameover()) {
+        draw_tiles(fx, fx_paper, fx_ink);
+        draw_npcs(fx, fx_ink);
+        draw_miner(fx, fx_ink);
+        draw_portal(fx, fx_paper, fx_ink);
+    }
+    draw_gameover();
+
+    SDL_RenderCopy(display_renderer(), lowres, &(SDL_Rect){0, 128, 256, 64}, &(SDL_Rect){0, PLAY_H, PLAY_W, 128});
+    draw_lives();
+}
+
+// The miner on the title screen, at low-res pixel (236, 80).
+void hires_draw_title_miner(void) {
+    MINER_RENDER m;
 
     miner_get_seq_render_data(&m);
-
-    if (SDL_LockTexture(title_miner_tex, NULL, &px, &pitch) < 0) return;
-    blit_sprite((Uint32 *)px, pitch / 4, miner, (m.sprite_idx & 3) * 32, 0, 0, 0,
-                m.mirror, BLIT_CUTOUT, 0, 0);
-    SDL_UnlockTexture(title_miner_tex);
-
-    {
-        SDL_Rect dst = {
-            viewport->x + 236 * viewport->w / 256,
-            viewport->y +  80 * viewport->h / 192,
-            16 * viewport->w / 256,
-            16 * viewport->h / 192
-        };
-        SDL_RenderCopy(renderer, title_miner_tex, NULL, &dst);
-    }
+    sheet_draw(sheet[HR_MINER], m.sprite_idx & 3, 236 * 2, 80 * 2, colour(0), m.mirror ? SHEET_FLIP : 0);
 }
 
-void hires_draw_fps_overlay(SDL_Renderer *renderer, const SDL_Rect *viewport) {
+// Frames drawn a second, top right, counted over each second.
+void hires_draw_fps_overlay(void) {
     Uint32 now = SDL_GetTicks();
+
     fps_frames++;
-
     if (fps_last_tick == 0) fps_last_tick = now;
-
     if (now - fps_last_tick >= 1000) {
-        int new_fps = (int)((fps_frames * 1000u) / (now - fps_last_tick));
+        snprintf(fps_text, sizeof fps_text, "%d", (int)(fps_frames * 1000u / (now - fps_last_tick)));
         fps_last_tick = now;
         fps_frames   = 0;
-
-        if (new_fps != fps_value) {
-            fps_value = new_fps;
-            char buf[16];
-            snprintf(buf, sizeof(buf), "%d", fps_value);
-            if (fps_font) {
-                SDL_Color white = {255, 255, 255, 255};
-                SDL_Surface *surf = TTF_RenderText_Blended(fps_font, buf, white);
-                if (surf) {
-                    if (fps_tex) SDL_DestroyTexture(fps_tex);
-                    fps_tex  = SDL_CreateTextureFromSurface(renderer, surf);
-                    if (fps_tex) SDL_SetTextureScaleMode(fps_tex, SDL_ScaleModeNearest);
-                    fps_tex_w = surf->w;
-                    fps_tex_h = surf->h;
-                    SDL_FreeSurface(surf);
-                }
-            }
-        }
     }
-
-    if (!fps_tex) return;
-    {
-        int sh = 16 * viewport->h / 192;
-        int sw = fps_tex_h ? (fps_tex_w * sh / fps_tex_h) : sh;
-        SDL_Rect dst = {
-            viewport->x + viewport->w - sw - 2,
-            viewport->y,
-            sw, sh
-        };
-        SDL_RenderCopy(renderer, fps_tex, NULL, &dst);
-    }
+    if (fps_font && fps_text[0])
+        text_draw(fps_font, fps_text, CANVAS_W - text_width(fps_font, fps_text) - 2, 0, 1,
+                  (SDL_Color){0xff, 0xff, 0xff, 0xff});
 }

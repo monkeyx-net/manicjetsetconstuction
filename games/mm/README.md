@@ -66,7 +66,7 @@ Where this fork has the same features, they were written separately.
 | Colour palette | 16 colours (ZX Spectrum-inspired); per-pixel colouring eliminates colour clash |
 | Audio | SDL_mixer at 22 050 Hz stereo; OGG music tracks; OGG SFX; synthesised square-wave miner notes (128 pitches, equal temperament) |
 | Fonts | SDL_ttf — pixeldroid Console (small), PressStart2P (large), MANICMINER-Regular (title/extra-large) |
-| Sprite format | 32×32 px hi-res sprites loaded from PNG (miner, NPCs, portals, boot); collisions use the 16×16 bitmaps from `levels.json` (16 rows of u16). Tiles are drawn from `gfx/sprites/tiles.png`: a row per level, a 16×16 cell per gfx slot (up to 16); opaque pixels take the tile's ink, the rest its paper. the editor shows the same sheet (`make web` copies it to `web/tiles.png`) but does not edit it |
+| Sprite format | 32×32 px hi-res sprites loaded from PNG (miner, NPCs, portals, boot); collisions use the 16×16 bitmaps from `levels.json` (16 rows of u16). Tiles are drawn from `gfx/sprites/tiles.png`: a row per level, a 16×16 cell per gfx slot (up to 16); opaque pixels take the tile's ink, the rest its paper. the editor shows the same sheet (`make web` copies it to `web/tiles.png`) but does not edit it. Each sheet has a JSON file beside it (`tiles.json` etc.) giving its cell size and drawing mode; see `engine/sheet.h` |
 | Level format | JSON (`levels.json`) — tile grid, tile info (up to 16 slots), NPCs, miner start, portal data, optional switches and safe-fall flag |
 | Save format | Plain text key=value / CSV (`savestate_N.dat`, `gameconfig.dat`, `replay.dat`) |
 | Platforms | Linux (x64, arm64), macOS (arm64), Windows x64 (MSYS2 MINGW64), WebAssembly (Emscripten) |

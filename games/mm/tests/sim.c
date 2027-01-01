@@ -126,10 +126,10 @@ static void print_frame(const char *run, int frame) {
     SDL_UpdateTexture(lowresTexture, NULL, lowres->pixels, lowres->pitch);
     display_begin();
     if (game_is_on_screen()) {
-        hires_render(display_renderer(), lowresTexture, &whole);
+        hires_render(lowresTexture);
     } else {
         SDL_RenderCopy(display_renderer(), lowresTexture, NULL, &whole);
-        if (title_miner_active()) hires_draw_title_miner(display_renderer(), &whole);
+        if (title_miner_active()) hires_draw_title_miner();
     }
     SDL_RenderReadPixels(display_renderer(), NULL, SDL_PIXELFORMAT_ARGB8888, canvas, CANVAS_W * 4);
     printf("%s %d C%08x\n", run, frame, hash((const u8 *)canvas, sizeof canvas));
@@ -277,7 +277,7 @@ int main(int argc, char *argv[]) {
 #endif
     TTF_Init();
 #ifdef RENDER
-    hires_init(display_renderer());
+    hires_init();
 #endif
     video_set_font(VIDEO_FONT_SMALL,       TTF_OpenFont("gfx/fonts/pixeldroidConsoleRegular.otf", 20));
     video_set_font(VIDEO_FONT_LARGE,       TTF_OpenFont("gfx/fonts/PressStart2P_400Regular.ttf", 9));

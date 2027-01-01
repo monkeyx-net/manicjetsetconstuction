@@ -51,7 +51,6 @@ static void do_gameover_ticker() {
 static void do_gameover_init() {
     game_check_high_score();
     video_pixel_fill(0, 128 * WIDTH, 0x0);
-    level_mark_all_hires_dirty();
     boot_ticks = 0;
     gameover_active = 1;
     audio_play(MUS_STOP);

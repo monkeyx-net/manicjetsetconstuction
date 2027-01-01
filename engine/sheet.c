@@ -12,6 +12,7 @@ enum { MODE_MASK, MODE_COLOUR };
 
 struct SHEET {
     SDL_Texture *texture;
+    SDL_Texture *solid;         // set pixels opaque white, for SHEET_SOLID (may be texture)
     int         cellW, cellH, columns, frames;
     int         colour;         // drawn in its own colours, not tinted
 };
@@ -73,10 +74,23 @@ static int read_sidecar(const char *png_path, int w, int h, SHEET *sheet, int *m
     return ok;
 }
 
+// A texture of px for drawing, or NULL after reporting why not.
+static SDL_Texture *make_texture(SDL_Surface *px, const char *png_path) {
+    SDL_Texture *t = SDL_CreateTextureFromSurface(display_renderer(), px);
+
+    if (!t) {
+        asset_problem("Cannot make a texture of %s (%dx%d): %s", png_path, px->w, px->h, SDL_GetError());
+        return NULL;
+    }
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    return t;
+}
+
 SHEET *sheet_load(const char *png_path) {
-    SDL_Surface *img = IMG_Load(png_path), *px = NULL;
+    SDL_Surface *img = IMG_Load(png_path), *px = NULL, *solid = NULL;
     SHEET       sheet = {0}, *out = NULL;
-    int         mode, x, y;
+    int         mode, x, y, same = 1;       // same: the solid texture would be the sheet's own
 
     if (!img) {
         asset_problem("Cannot load %s: %s", png_path, IMG_GetError());
@@ -88,10 +102,10 @@ SHEET *sheet_load(const char *png_path) {
         asset_problem("Cannot convert %s: %s", png_path, SDL_GetError());
         return NULL;
     }
-    if (read_sidecar(png_path, px->w, px->h, &sheet, &mode)) {
-        SDL_LockSurface(px);
+    if (read_sidecar(png_path, px->w, px->h, &sheet, &mode) && (solid = SDL_DuplicateSurface(px))) {
         for (y = 0; y < px->h; y++) {
             Uint32 *row = (Uint32 *)((Uint8 *)px->pixels + y * px->pitch);
+            Uint32 *srow = (Uint32 *)((Uint8 *)solid->pixels + y * solid->pitch);
             for (x = 0; x < px->w; x++) {
                 Uint32 a = row[x] >> 24;
                 if (a < 128) {
@@ -101,27 +115,28 @@ SHEET *sheet_load(const char *png_path) {
                 } else {
                     row[x] |= 0xff000000u;
                 }
+                srow[x] = a < 128 ? 0 : 0xffffffffu;
+                same &= row[x] == srow[x];
             }
         }
-        SDL_UnlockSurface(px);
         sheet.colour = mode == MODE_COLOUR;
-        sheet.texture = SDL_CreateTextureFromSurface(display_renderer(), px);
-        if (!sheet.texture) {
-            asset_problem("Cannot make a texture of %s (%dx%d): %s", png_path, px->w, px->h, SDL_GetError());
-        } else if (!(out = SDL_malloc(sizeof *out))) {
-            SDL_DestroyTexture(sheet.texture);
-        } else {
-            SDL_SetTextureBlendMode(sheet.texture, SDL_BLENDMODE_BLEND);
-            SDL_SetTextureScaleMode(sheet.texture, SDL_ScaleModeNearest);
+        sheet.texture = make_texture(px, png_path);
+        sheet.solid = same ? sheet.texture : make_texture(solid, png_path);
+        if (sheet.texture && sheet.solid && (out = SDL_malloc(sizeof *out))) {
             *out = sheet;
+        } else {
+            if (sheet.solid && sheet.solid != sheet.texture) SDL_DestroyTexture(sheet.solid);
+            if (sheet.texture) SDL_DestroyTexture(sheet.texture);
         }
     }
+    SDL_FreeSurface(solid);
     SDL_FreeSurface(px);
     return out;
 }
 
 void sheet_free(SHEET *sheet) {
     if (sheet) {
+        if (sheet->solid != sheet->texture) SDL_DestroyTexture(sheet->solid);
         SDL_DestroyTexture(sheet->texture);
         SDL_free(sheet);
     }
@@ -139,8 +154,9 @@ int sheet_cell_h(const SHEET *sheet) {
     return sheet->cellH;
 }
 
-void sheet_draw_part(const SHEET *sheet, int frame, const SDL_Rect *part, int x, int y, SDL_Color ink, int flip) {
-    SDL_Rect src, dst;
+void sheet_draw_part(const SHEET *sheet, int frame, const SDL_Rect *part, int x, int y, SDL_Color ink, int flags) {
+    SDL_Texture *t = flags & SHEET_SOLID ? sheet->solid : sheet->texture;
+    SDL_Rect    src, dst;
 
     if (frame < 0 || frame >= sheet->frames) return;
     src.x = frame % sheet->columns * sheet->cellW + part->x;
@@ -148,20 +164,20 @@ void sheet_draw_part(const SHEET *sheet, int frame, const SDL_Rect *part, int x,
     src.w = part->w;
     src.h = part->h;
     dst = (SDL_Rect){x, y, part->w, part->h};
-    if (sheet->colour) {
-        SDL_SetTextureColorMod(sheet->texture, 0xff, 0xff, 0xff);
+    if (sheet->colour && !(flags & SHEET_SOLID)) {
+        SDL_SetTextureColorMod(t, 0xff, 0xff, 0xff);
     } else {
-        SDL_SetTextureColorMod(sheet->texture, ink.r, ink.g, ink.b);
+        SDL_SetTextureColorMod(t, ink.r, ink.g, ink.b);
     }
-    if (flip) {
-        SDL_RenderCopyEx(display_renderer(), sheet->texture, &src, &dst, 0, NULL, SDL_FLIP_HORIZONTAL);
+    if (flags & SHEET_FLIP) {
+        SDL_RenderCopyEx(display_renderer(), t, &src, &dst, 0, NULL, SDL_FLIP_HORIZONTAL);
     } else {
-        SDL_RenderCopy(display_renderer(), sheet->texture, &src, &dst);     // the software renderer's fast path
+        SDL_RenderCopy(display_renderer(), t, &src, &dst);     // the software renderer's fast path
     }
 }
 
-void sheet_draw(const SHEET *sheet, int frame, int x, int y, SDL_Color ink, int flip) {
+void sheet_draw(const SHEET *sheet, int frame, int x, int y, SDL_Color ink, int flags) {
     SDL_Rect whole = {0, 0, sheet->cellW, sheet->cellH};
 
-    sheet_draw_part(sheet, frame, &whole, x, y, ink, flip);
+    sheet_draw_part(sheet, frame, &whole, x, y, ink, flags);
 }

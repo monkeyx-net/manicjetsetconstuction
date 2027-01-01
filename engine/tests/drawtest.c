@@ -70,7 +70,7 @@ static void test_mask(void) {
     clear();
     display_fill(&(SDL_Rect){20, 0, 4, 1}, (SDL_Color){0, 0, 255, 255});
     sheet_draw(s, 0, 10, 0, (SDL_Color){255, 255, 0, 255}, 0);
-    sheet_draw(s, 0, 20, 0, (SDL_Color){255, 255, 0, 255}, 1);
+    sheet_draw(s, 0, 20, 0, (SDL_Color){255, 255, 0, 255}, SHEET_FLIP);
     sheet_draw(s, 1, 30, 0, (SDL_Color){0, 255, 255, 255}, 0);
     sheet_draw(s, 2, 40, 0, (SDL_Color){255, 255, 255, 255}, 0);    // no frame 2: nothing
     read_canvas();
@@ -81,6 +81,12 @@ static void test_mask(void) {
           at(23, 0), at(20, 0));
     CHECK(at(30, 0) == 0x00ffff && at(33, 1) == 0x00ffff, "frame 1 is the second cell");
     CHECK(at(40, 0) == 0, "a frame past the end draws nothing");
+
+    clear();
+    sheet_draw(s, 0, 10, 0, (SDL_Color){255, 0, 255, 255}, SHEET_SOLID);
+    read_canvas();
+    CHECK(at(10, 0) == 0xff00ff && at(11, 0) == 0xff00ff, "solid draws alpha 200 opaque: %06x", at(11, 0));
+    CHECK(at(12, 0) == 0, "solid leaves alpha under 128 clear");
 
     clear();
     sheet_draw_part(s, 1, &(SDL_Rect){1, 0, 2, 1}, 50, 5, (SDL_Color){255, 0, 255, 255}, 0);
@@ -104,6 +110,12 @@ static void test_colour(void) {
     CHECK(at(0, 10) == 0xff0000 && at(1, 10) == 0x00ff00, "set pixels keep their colour, opaque: %06x %06x",
           at(0, 10), at(1, 10));
     CHECK(at(2, 10) == 0 && at(10, 10) == 0, "unset pixels and missing frames are clear");
+
+    clear();
+    sheet_draw(s, 0, 0, 10, (SDL_Color){0, 0, 255, 255}, SHEET_SOLID | SHEET_FLIP);
+    read_canvas();
+    CHECK(at(3, 10) == 0x0000ff && at(2, 10) == 0x0000ff && at(0, 10) == 0, "solid colour sheet in ink, flipped: %06x %06x",
+          at(3, 10), at(0, 10));
     sheet_free(s);
 }
 

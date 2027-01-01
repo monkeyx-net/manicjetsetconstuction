@@ -21,10 +21,14 @@ int    sheet_frames(const SHEET *sheet);
 int    sheet_cell_w(const SHEET *sheet);
 int    sheet_cell_h(const SHEET *sheet);
 
-// Draws frame at canvas pixel (x, y). ink is used by mask sheets, ignored by colour ones.
-// flip mirrors the cell left to right.
-void   sheet_draw(const SHEET *sheet, int frame, int x, int y, SDL_Color ink, int flip);
+// Flags for drawing:
+//   SHEET_FLIP   mirrors the cell left to right
+//   SHEET_SOLID  draws every set pixel opaque in ink, whatever the mode and the pixel's alpha
+enum { SHEET_FLIP = 1, SHEET_SOLID = 2 };
+
+// Draws frame at canvas pixel (x, y). ink is used by mask sheets and by SHEET_SOLID.
+void   sheet_draw(const SHEET *sheet, int frame, int x, int y, SDL_Color ink, int flags);
 
 // As sheet_draw, but only part of the cell (part is relative to the cell's corner), drawn
-// with its corner at (x, y); flip mirrors the part.
-void   sheet_draw_part(const SHEET *sheet, int frame, const SDL_Rect *part, int x, int y, SDL_Color ink, int flip);
+// with its corner at (x, y); SHEET_FLIP mirrors the part.
+void   sheet_draw_part(const SHEET *sheet, int frame, const SDL_Rect *part, int x, int y, SDL_Color ink, int flags);

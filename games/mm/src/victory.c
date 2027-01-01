@@ -24,7 +24,6 @@ static void do_victory_init() {
     victory_active = 1;
 
     portal_sword_fish();
-    level_mark_all_hires_dirty();
 
     victory_timer = 50 * 9;
 

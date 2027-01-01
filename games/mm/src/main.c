@@ -213,15 +213,15 @@ static void main_loop_iteration(void) {
 
     display_begin();
     if (game_is_on_screen()) {
-        hires_render(sdl_renderer, sdl_texture, &canvas_rect);
+        hires_render(sdl_texture);
     } else {
         SDL_RenderCopy(sdl_renderer, sdl_texture, NULL, &canvas_rect);
         if (title_miner_active())
-            hires_draw_title_miner(sdl_renderer, &canvas_rect);
+            hires_draw_title_miner();
     }
 
     if (game_config_show_fps)
-        hires_draw_fps_overlay(sdl_renderer, &canvas_rect);
+        hires_draw_fps_overlay();
 
     if (screenshot_path && screenshot_frames == 0) {
         display_save_png(screenshot_path);
@@ -296,7 +296,7 @@ int main(int argc, char *argv[]) {
     system_init_palette();
     video_init();
     title_init();
-    hires_init(sdl_renderer);
+    hires_init();
     audio_init();
 
     SDL_ShowCursor(SDL_DISABLE);

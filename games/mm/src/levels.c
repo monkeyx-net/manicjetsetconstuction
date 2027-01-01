@@ -31,7 +31,6 @@ typedef struct {
 } TILE;
 
 static TILE     level_tile[512];
-static u8       level_hires_dirty[512];
 
 static int       convey_phase;
 static EVENT    do_wall;
@@ -55,33 +54,6 @@ void level_get_render_tile(int pos, TILE_RENDER *out) {
     out->shape = level_tile[pos].shape;
 }
 
-void level_mark_tile_dirty(int tile) {
-    if (tile >= 0 && tile < 512) {
-        level_hires_dirty[tile] = 1;
-    }
-}
-
-// Conveyors and part-collapsed floors change every tick, so they are redrawn every frame
-// whether or not they are marked dirty.
-int level_tile_is_animated(int type, int data) {
-    return type == T_CONVEYL || type == T_CONVEYR || (type == T_COLLAPSE && data < 8);
-}
-
-int level_is_hires_dirty(int tile) {
-    return (tile >= 0 && tile < 512) ? level_hires_dirty[tile] : 0;
-}
-
-void level_clear_hires_dirty(int tile) {
-    if (tile >= 0 && tile < 512)
-        level_hires_dirty[tile] = 0;
-}
-
-void level_mark_all_hires_dirty(void) {
-    int i;
-    for (i = 0; i < 512; i++)
-        level_hires_dirty[i] = 1;
-}
-
 int level_get_solar_powered_generator_tile(int tile) {
     return level_tile[tile].data;
 }
@@ -92,15 +64,12 @@ void level_set_solar_powered_generator_tile(int tile, int data) {
 
 // Clears the Solar Power Generator flags (beam, NPC, miner) from every space and item tile.
 // Called each frame before the NPCs, miner and beam set them again, so the beam only ever
-// sees where things are this frame. Tiles losing the beam are redrawn, so it leaves no trail.
+// sees where things are this frame.
 void level_clear_solar_powered_generator_flags() {
     int cell;
 
     for (cell = 0; cell < 512; cell++) {
         if (level_tile[cell].type == T_SPACE || level_tile[cell].type == T_ITEM) {
-            if (level_tile[cell].data & B_BEAM) {
-                level_mark_tile_dirty(cell);
-            }
             level_tile[cell].data = 0;
         }
     }
@@ -112,13 +81,10 @@ void level_tile_delete(int tile) {
     level_tile[tile].paper = level_bg;
     level_tile[tile].ink = 0x0;
     level_tile[tile].shape = SHAPE_FULL;
-    level_mark_tile_dirty(tile);
 }
 
 static void do_wall_tick() {
     level_tile[TILE2].data++;
-    level_mark_tile_dirty(TILE1);
-    level_mark_tile_dirty(TILE2);
     if (level_tile[TILE1].data-- > 0) {
         return;
     }
@@ -168,7 +134,6 @@ void level_switch(int tile) {
     level_tile[tile].type = T_SWITCHON;
     level_tile[tile].ink = 0x4;
     level_tile[tile].slot++;
-    level_mark_tile_dirty(tile);
 
     for (i = 0; i < level->nswitches; i++) {
         if (level->switches[i].cell == tile) {
@@ -239,14 +204,13 @@ void level_get_save_data(LEVEL_SAVE *d) {
 }
 
 // Restores tile types, gfx slots (from the offsets above), and collapse counters
-// from a saved snapshot, marking every tile dirty for a full redraw.
+// from a saved snapshot.
 void level_set_save_data(LEVEL_SAVE *d) {
     int i;
     for (i = 0; i < 512; i++) {
         level_tile[i].type = d->tile_type[i];
         level_tile[i].slot = d->tile_gfx[i] >= 0 && d->tile_gfx[i] < MAX_SLOTS * 8 ? d->tile_gfx[i] / 8 : -1;
         level_tile[i].data = d->collapse_data[i];
-        level_mark_tile_dirty(i);
     }
     level_item_count = d->item_count;
 }
@@ -323,7 +287,6 @@ void level_init() {
     level_item_count = 0;
 
     for (cell = 0; cell < 512; cell++, tile++, data++) {
-        level_mark_tile_dirty(cell);
         info = &level->info[*data];
         tile->type = info->type;
         tile->slot = *data;

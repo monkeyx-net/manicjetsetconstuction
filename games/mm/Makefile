@@ -57,6 +57,14 @@ sim:	dir $(SIM_OBJS) engine
 sim-check:	sim
 	test "$$(./sim | sha256sum | cut -d' ' -f1)" = "$$(cat tests/sim.sha256)"
 
+# Save states and replays: loading a save, or playing a replay, must carry on exactly as
+# the game did (tests/roundtrip.c)
+roundtrip:	dir $(SIM_OBJS) engine
+	$(CC) $(CFLAGS) tests/roundtrip.c $(SIM_OBJS) $(ENGINE_LIB) -o roundtrip $(LDFLAGS)
+
+roundtrip-check:	roundtrip
+	./roundtrip
+
 sprites:
 	python3 tools/gen_sprites.py
 	python3 tools/gen_title.py
@@ -91,7 +99,7 @@ engine-web:
 .PHONY:	engine engine-web
 
 clean:
-	rm -rf $(O) $(WO) $(TARGET) sim
+	rm -rf $(O) $(WO) $(TARGET) sim roundtrip
 	rm -f $(W)/index.html $(W)/index.js $(W)/index.wasm $(W)/index.data $(W)/levels.json $(W)/tiles.png
 
 fmt-levels:

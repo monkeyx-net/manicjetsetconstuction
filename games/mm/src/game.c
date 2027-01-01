@@ -321,6 +321,18 @@ static void do_game_init() {
         savestate_apply_pending_restore();
 }
 
+// How far the game timer is to its next tick, and the tick count, which slow guardians move
+// by: save states keep both, so a loaded game carries on in step.
+void game_get_timing(int *timer_acc, int *ticks) {
+    *timer_acc = game_timer.acc;
+    *ticks = game_ticks;
+}
+
+void game_set_timing(int timer_acc, int ticks) {
+    game_timer.acc = timer_acc;
+    game_ticks = ticks;
+}
+
 static void do_game_demo_responder() {
     action = title_action;
 }

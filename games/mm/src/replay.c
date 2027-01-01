@@ -28,6 +28,7 @@ static int        have_start_state = 0;
 static int        saved_score = -1, saved_hiscore = -1;
 static int        saved_level = -1, saved_lives = -1;
 static int        saved_air = 0, saved_kong = 0;
+static TIMING_SAVE start_timing;
 
 static void ensure_capacity(int n) {
     if (buffer_cap >= n) return;
@@ -97,6 +98,7 @@ void replay_start_recording(void) {
     miner_get_save_data(&start_miner);
     portal_get_save_data(&start_portal);
     npcs_get_save_data(start_npcs);
+    savestate_get_timing(&start_timing);
     have_start_state = 1;
 }
 
@@ -117,7 +119,7 @@ void replay_start_playback(void) {
     game_draw_hud();
     if (have_start_state) {
         savestate_set_pending(&start_level, &start_miner, start_npcs, &start_portal,
-                             saved_air, saved_kong);
+                             saved_air, saved_kong, &start_timing);
     }
     replay_mode = REPLAY_PLAYING;
     play_tick = 0; tick_bits = 0;
@@ -169,6 +171,7 @@ void replay_save(void) {
         save_write_key_list(f, "start_miner", mv, MINER_SAVE_FIELDS);
 
         fprintf(f, "start_portal_ready=%d\n", start_portal.ready);
+        fprintf(f, "start_timing=%d,%d,%d\n", start_timing.timer_acc, start_timing.ticks, start_timing.convey_phase);
 
         fprintf(f, "start_npcs=");
         for (int r = 0; r < 8; r++) {
@@ -217,6 +220,7 @@ int replay_load(void) {
     fclose(f);
 
     free(buffer); buffer = NULL; buffer_len = buffer_cap = 0; have_start_state = 0;
+    start_timing = (TIMING_SAVE){0, 0, 0};
 
     int file_score = -1, file_hiscore = -1;
 
@@ -255,6 +259,10 @@ int replay_load(void) {
                 miner_save_from_ints(&start_miner, vals);
                 have_start_state = 1;
             }
+        } else if ((v = value_of(line, "start_timing="))) {
+            int vals[3] = {0, 0, 0};
+            save_parse_list(v, vals, 3);
+            start_timing = (TIMING_SAVE){vals[0], vals[1], vals[2]};
         } else if ((v = value_of(line, "start_portal_ready="))) {
             start_portal.ready = atoi(v);
             have_start_state = 1;

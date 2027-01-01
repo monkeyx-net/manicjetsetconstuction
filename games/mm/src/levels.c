@@ -255,6 +255,10 @@ int level_conveyor_phase(void) {
     return convey_phase;
 }
 
+void level_set_conveyor_phase(int phase) {
+    convey_phase = phase & 3;
+}
+
 void level_ticker() {
     convey_phase = (convey_phase + 1) & 3;
 

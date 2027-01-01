@@ -9,3 +9,5 @@ sim.d
 web/index.*
 web/levels.json
 web/tiles.png
+roundtrip
+roundtrip.d

@@ -41,6 +41,13 @@ void npc_save_from_ints(NPC_SAVE *n, const int in[NPC_SAVE_FIELDS]);
 
 int  savestate_has_pending_restore(void);
 void savestate_apply_pending_restore(void);
-void savestate_set_pending(LEVEL_SAVE *ld, MINER_SAVE *md, NPC_SAVE rd[8], PORTAL_SAVE *pd, int air, int kong);
+// The game timer, tick count and conveyor phase, as game_get_timing and level_conveyor_phase give them
+typedef struct {
+    int timer_acc, ticks, convey_phase;
+} TIMING_SAVE;
+
+void savestate_get_timing(TIMING_SAVE *t);
+void savestate_set_pending(LEVEL_SAVE *ld, MINER_SAVE *md, NPC_SAVE rd[8], PORTAL_SAVE *pd, int air, int kong,
+                           const TIMING_SAVE *timing);
 
 #endif

@@ -16,10 +16,18 @@ static NPC_SAVE  pending_rd[8];
 static int         pending_air        = 0;
 static int         pending_kong_fallen = 0;
 static int         has_pending_restore = 0;
+static TIMING_SAVE pending_timing;
 
 int savestate_has_pending_restore(void) { return has_pending_restore; }
 
-void savestate_set_pending(LEVEL_SAVE *ld, MINER_SAVE *md, NPC_SAVE rd[8], PORTAL_SAVE *pd, int air, int kong) {
+void savestate_get_timing(TIMING_SAVE *t) {
+    game_get_timing(&t->timer_acc, &t->ticks);
+    t->convey_phase = level_conveyor_phase();
+}
+
+void savestate_set_pending(LEVEL_SAVE *ld, MINER_SAVE *md, NPC_SAVE rd[8], PORTAL_SAVE *pd, int air, int kong,
+                           const TIMING_SAVE *timing) {
+    pending_timing    = *timing;
     pending_ld        = *ld;
     pending_md        = *md;
     memcpy(pending_rd, rd, sizeof(pending_rd));
@@ -43,6 +51,8 @@ void savestate_apply_pending_restore(void) {
     game_air_old     = 224;
     game_draw_air   = do_nothing;
     kong_fallen     = pending_kong_fallen;
+    game_set_timing(pending_timing.timer_acc, pending_timing.ticks);
+    level_set_conveyor_phase(pending_timing.convey_phase);
 
     if (pending_pd.ready) portal_ready();
 
@@ -212,6 +222,8 @@ void savestate_save(int slot) {
     int score, hiscore; game_get_scores(&score, &hiscore);
     fprintf(f, "score=%d\n", score);
     fprintf(f, "hiscore=%d\n", hiscore);
+    TIMING_SAVE t; savestate_get_timing(&t);
+    fprintf(f, "timeracc=%d\nticks=%d\nconveyphase=%d\n", t.timer_acc, t.ticks, t.convey_phase);
 
     MINER_SAVE md; miner_get_save_data(&md);
     int mv[MINER_SAVE_FIELDS]; miner_save_to_ints(&md, mv);
@@ -250,6 +262,7 @@ int savestate_load(int slot) {
     LEVEL_SAVE ld; memset(&ld, 0, sizeof(ld));
     PORTAL_SAVE pd; memset(&pd, 0, sizeof(pd));
     NPC_SAVE rd[8];
+    TIMING_SAVE t = {0, 0, 0};
 
     while (fgets(line, sizeof(line), f)) {
         char *k = strtok(line, "=\n");
@@ -266,6 +279,9 @@ int savestate_load(int slot) {
             game_set_scores(atoi(v), hiscore);
         }
         else if ((j = key_index(k, miner_keys, MINER_SAVE_FIELDS)) >= 0) mv[j] = atoi(v);
+        else if (strcmp(k, "timeracc") == 0) t.timer_acc = atoi(v);
+        else if (strcmp(k, "ticks") == 0) t.ticks = atoi(v);
+        else if (strcmp(k, "conveyphase") == 0) t.convey_phase = atoi(v);
         else if (strcmp(k, "itemcount") == 0) ld.item_count = atoi(v);
         else if (strcmp(k, "portalready") == 0) pd.ready = atoi(v);
         else if (strcmp(k, "tiletypes") == 0)    save_parse_list(v, ld.tile_type, 512);
@@ -287,6 +303,7 @@ int savestate_load(int slot) {
     memcpy(pending_rd, rd, sizeof(rd));
     pending_air         = game_air;   
     pending_kong_fallen  = kong_fallen;
+    pending_timing       = t;
     has_pending_restore  = 1;
     return 1;
 }

@@ -107,9 +107,9 @@ static void index_title() {
     SDL_FreeSurface(logo);
 }
 
-// A pixel font opened at the size its pixels were drawn for (see tools/gen_fonts.py: a
-// larger size can move a glyph a pixel), to be drawn at twice the size. NULL if it is
-// missing or not `height` pixels tall.
+// A pixel font opened at the size its pixels were drawn for (the fonts were made from the
+// original bitmaps: a larger size can move a glyph a pixel), to be drawn at twice the size.
+// NULL if it is missing or not `height` pixels tall.
 static FONT *open_font(const char *path, int height) {
     FONT *font = text_open(path, height, TEXT_PIXEL);
 

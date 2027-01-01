@@ -43,7 +43,7 @@ Hard fork of [fawtytoo/JetSetWilly](https://github.com/fawtytoo/JetSetWilly) by 
 **Tooling**
 - Browser room editor (`web/editor/`) and Emscripten web build (`make web`, `shell.html`).
 - Headless regression simulator (`tests/sim.c`, `make sim`, `make sim-check`).
-- Python tools in `tools/`: `c_to_json.py`, `gen_sprites.py`, `gen_screens.py`, `gen_fonts.py`, `gen_audio.py`, `fmt_levels.py`, `convert_style.py`.
+- Python tools in `tools/`: `gen_sprites.py`, `fmt_levels.py`.
 - Code restyled from `CamelCase` (`Video_Write`) to `snake_case` (`video_write`).
 
 ---
@@ -218,9 +218,7 @@ make web
 make serve
 
 # Rebuild the generated assets
-make sprites        # gfx/sprites from levels.json (and the title and game-over pictures)
-make fonts          # gfx/fonts from the original bitmap fonts
-make audio          # sfx from the original synth (needs gcc and ffmpeg)
+make sprites        # gfx/sprites from levels.json
 make fmt-levels     # reformat levels.json after a scripted edit
 
 # The game checks levels.json and all of its image, font and sound files at start-up,

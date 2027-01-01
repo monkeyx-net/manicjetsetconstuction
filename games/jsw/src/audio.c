@@ -12,17 +12,17 @@
 #define HAVE_MUSIC_POSITION SDL_VERSIONNUM(SDL_MIXER_MAJOR_VERSION, SDL_MIXER_MINOR_VERSION, SDL_MIXER_PATCHLEVEL) >= \
                             SDL_VERSIONNUM(2, 6, 0)
 
-// Music and effects are OGG files rendered from the original synth (tools/gen_audio.py),
-// played with SDL_mixer. Effects use three channels, as the synth did: Willy's jump and fall
-// notes, items, and the rest. Without an audio device the game runs silently; the files
-// must still be there.
+// Music and effects are OGG files rendered from the original synth (by tools/gen_audio.py,
+// since removed), played with SDL_mixer. Effects use three channels, as the synth did:
+// Willy's jump and fall notes, items, and the rest. Without an audio device the game runs
+// silently; the files must still be there.
 
 #define CH_WILLY        0
 #define CH_ITEM         1
 #define CH_EFFECT       2
 
 #define DEATHS          7   // the in-game tune slows once per death, a game has 7 lives
-#define WILLY_NOTE_LO   63  // the notes in sfx/sounds/willy (see tools/gen_audio.py)
+#define WILLY_NOTE_LO   63  // the notes in sfx/sounds/willy (rendered by the removed tools/gen_audio.py)
 #define WILLY_NOTE_HI   88
 
 // left volume for a pan position 0 (left) to 240 (right); right is 256 minus it

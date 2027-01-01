@@ -69,13 +69,6 @@ $(O)/%.o:	$(SRC)/%.c
 
 sprites:
 	python3 tools/gen_sprites.py
-	python3 tools/gen_screens.py
-
-fonts:
-	python3 tools/gen_fonts.py
-
-audio:
-	python3 tools/gen_audio.py
 
 fmt-levels:
 	python3 tools/fmt_levels.py
@@ -100,7 +93,7 @@ engine-web:
 .PHONY:	engine engine-web
 
 clean:
-	rm -rf $(O) $(WO) $(TARGET) sim roundtrip render
+	rm -rf $(O) $(WO) $(TARGET) sim roundtrip render sim.d roundtrip.d render.d
 	rm -f $(W)/index.html $(W)/index.js $(W)/index.wasm $(W)/index.data $(W)/levels.json
 
 dir:

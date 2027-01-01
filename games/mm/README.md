@@ -49,7 +49,7 @@ Where this fork has the same features, they were written separately.
 **Tooling**
 - Browser level editor (`web/editor/`) and Emscripten web build (`make web`, `shell.html`).
 - Headless regression simulator (`tests/sim.c`, `make sim`).
-- Python asset tools in `tools/`: `c_to_json.py`, `gen_sprites.py`, `gen_title.py`, `gen_audio.py`, `fmt_levels.py`, `convert_style.py`, `jsw64_tap.py` (JSW64 `.tap` survey and level import).
+- Python tools in `tools/`: `fmt_levels.py`.
 - Code restyled from `CamelCase` (`Video_Write`) to `snake_case` (`video_write`).
 
 ---

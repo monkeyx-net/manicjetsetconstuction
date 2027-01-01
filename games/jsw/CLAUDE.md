@@ -95,7 +95,7 @@ CHANGELOG.md, README.md, LICENCE (zlib, credit Steve Clark)
 
 ## Conventions (from MM)
 
-- C99, K&R braces, snake_case names (`video_write`, not `Video_Write`). Use an adapted `tools/convert_style.py` for the bulk rename.
+- C99, K&R braces, snake_case names (`video_draw_tile`, not `Video_DrawTile`).
 - Libraries: SDL2, SDL_image, SDL_mixer and SDL_ttf.
 - Every asset loader reports failures through `asset_problem()`. The game refuses to start if any asset is missing or invalid, and names the asset that failed.
 - Python tools use the standard library only. Audio is rendered to WAV and then converted to OGG with `ffmpeg`.
@@ -110,9 +110,7 @@ CHANGELOG.md, README.md, LICENCE (zlib, credit Steve Clark)
 | Command | What it does |
 |---|---|
 | `make` | build the game |
-| `make sprites` | regenerate the PNG sprite sheets and title image |
-| `make audio` | regenerate the OGG music and sound effects |
-| `make fonts` | regenerate `gfx/fonts` from JSW's bitmap fonts |
+| `make sprites` | regenerate the PNG sprite sheets from `levels.json` |
 | `make fmt-levels` | reformat `levels.json` |
 | `make sim` | build the headless harness. Save its output before a change and diff it after: gameplay changes must be intended |
 | `make web` | Emscripten build into `web/` |
@@ -122,7 +120,7 @@ CHANGELOG.md, README.md, LICENCE (zlib, credit Steve Clark)
 
 The JSW engine differs from MM in these ways. Keep them in mind when you adapt MM code:
 
-- **Data:** all room, NPC, rope and Willy data is in `levels.json`, loaded and checked by `src/gamedata.c`. `tools/c_to_json.py` regenerated it from `src-reference/` (it compiles probes that `#include` the original files) and is only needed again to start over from the reference.
+- **Data:** all room, NPC, rope and Willy data is in `levels.json`, loaded and checked by `src/gamedata.c`. It was generated once from `src-reference/` by `tools/c_to_json.py`, since removed (see git history); edit it with the editor now.
 - **Rooms:** exactly 60 rooms (`ROOMS`), joined by `map[4]` exits (above, right, below, left; see `level_dir`). There is no portal. Willy keeps his position when he moves between rooms. His start room and cell are `willy` in `levels.json`, and each room has its own `border` colour.
 - **Tiles:** each room has 10 tile slots: `gfx[10][8]` plus `info[10]` {attr, type}. The types include ramps (stairs, `T_RAMPL`/`T_RAMPR`, read by `Level_GetTileRamp`). Each room has its own list of items (`itemCount`, `item[12]`), and the game counts collected items across all rooms.
 - **NPCs:** 8 slots per room, each `null` or an NPC. `move` is `MOVE_LEFT`..`MOVE_MARIA` and `draw` is `DRAW_NPC`/`DRAW_ARROW`/`DRAW_TOILET` (enums in `game.h`). `x` is a column and `y` a pixel row; `min`/`max` are `[column, pixel row]` end points. An arrow's `x` is its position counter (0 to 255, drawn while under 32), it has `sprite` -1, and its `speed` holds the direction. `sprite` indexes the shared `sprites` list (8 frames each).
@@ -131,4 +129,4 @@ The JSW engine differs from MM in these ways. Keep them in mind when you adapt M
 - **Game modes:** `GM_NORMAL`, `GM_MARIA`, `GM_RUNNING` and `GM_TOILET` drive the end-game sequence (Master Bedroom → The Bathroom).
 - **Special rooms:** these are `#define`s in `game.h` (`THEDRIVE`, `FIRSTLANDING`, `NIGHTMAREROOM`, `SWIMMINGPOOL`, `THEBATHROOM`, `MASTERBEDROOM`; `BALLROOMEAST`, `THECHAPEL` and `EASTWALL` are defined but unused, as in the reference). The code tests them by number, so renumbering rooms breaks gameplay.
 - **Drawing:** `video.c` keeps only the low-res collision pixels (256×192, never shown), the authority for collisions and the rope grab. Every frame is drawn at 512×384 through the engine from `gfx/sprites/*.png` and `gfx/fonts`, using game state as last drawn: `hires.c` draws the playfield and the life figures, and each screen draws its own text with `hires_fill`/`hires_write` (`loader_render`, `title_render_text`, `options_render`, `load_render`, `game_render_status`, `replay_render_osd`). `make render` hashes every frame: diff it before and after a drawing change. `make sim-check` covers game state, including the collision pixels. No graphics are in the C code: they come from `levels.json`, `gfx/sprites` and `gfx/fonts`. With the generated 2× art each 2×2 hi-res block equals its low-res pixel; keep it that way when changing the renderer.
-- **Audio:** the reference's square-wave synth (`musicScore[3]`, `sfxPitch`; event codes `EV_NOTEOFF 0x00`, `EV_NOTEON 0x10`, `EV_END 0x40`, which differ from MM's) is no longer in `src/`. `tools/gen_audio.py` runs it from `src-reference/` to render `sfx/`, and `src/audio.c` plays the files with SDL_mixer. The title and loader wait for their tune to end (`audioMusicPlaying`), so with no audio device the tunes count as finished at once.
+- **Audio:** the reference's square-wave synth (`musicScore[3]`, `sfxPitch`; event codes `EV_NOTEOFF 0x00`, `EV_NOTEON 0x10`, `EV_END 0x40`, which differ from MM's) is no longer in `src/`. `sfx/` was rendered from it once (by `tools/gen_audio.py`, since removed: see git history), and `src/audio.c` plays the files with SDL_mixer. The title and loader wait for their tune to end (`audioMusicPlaying`), so with no audio device the tunes count as finished at once.

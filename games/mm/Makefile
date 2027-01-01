@@ -70,13 +70,6 @@ roundtrip:	dir $(SIM_OBJS) engine
 roundtrip-check:	roundtrip
 	./roundtrip
 
-sprites:
-	python3 tools/gen_sprites.py
-	python3 tools/gen_title.py
-
-audio:
-	python3 tools/gen_audio.py
-
 $(O)/loader.o:
 	$(CC) $(CFLAGS) $(BUILD) -c $(SRC)/loader.c -o $@
 
@@ -104,7 +97,7 @@ engine-web:
 .PHONY:	engine engine-web
 
 clean:
-	rm -rf $(O) $(WO) $(TARGET) sim roundtrip render
+	rm -rf $(O) $(WO) $(TARGET) sim roundtrip render sim.d roundtrip.d render.d
 	rm -f $(W)/index.html $(W)/index.js $(W)/index.wasm $(W)/index.data $(W)/levels.json $(W)/tiles.png
 
 fmt-levels:

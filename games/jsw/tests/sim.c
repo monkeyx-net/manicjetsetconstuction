@@ -119,8 +119,13 @@ static void print_frame(const char *run, int frame) {
 }
 #endif
 
-// One frame of the main loop in main.c, with no events.
+// One frame of the main loop in main.c, with no events. The render build also runs the
+// audio update, which with no sound device ends each tune at once, so the screens that
+// wait for their music (the loader's text, the title's ticker) are drawn.
 static void step(void) {
+#ifdef RENDER
+    audio_update();
+#endif
     action();
     ticker();
     drawer();
@@ -204,8 +209,39 @@ static void run_idle(const char *run, int frames) {
     }
 }
 
+// A key press, as main.c passes one to the responder.
+static void press(int key) {
+    gameInput = key;
+    responder();
+    gameInput = KEY_NONE;
+}
+
 // The screens random play does not reach.
 static void play_screens(void) {
+    action = title_action;
+    run_idle("menus", 5);
+    press(KEY_O);                   // options: move, change, back
+    run_idle("options", 20);
+    press(KEY_DOWN);
+    press(KEY_RIGHT);
+    run_idle("options2", 20);
+    press(KEY_ESCAPE);
+    run_idle("menus2", 5);
+    press(KEY_L);                   // load: move, back
+    run_idle("load", 20);
+    press(KEY_DOWN);
+    run_idle("load2", 20);
+    press(KEY_ESCAPE);
+    run_idle("menus3", 5);
+
+    play_room("osd", 3, 55u, 40);   // "Saved in slot 1", then REC, then stop
+    press(KEY_U);
+    run_idle("saved", 30);
+    press(KEY_R);
+    run_idle("rec", 160);
+    press(KEY_R);
+    run_idle("recoff", 20);
+
     action = title_action;
     run_idle("title", 3000);        // the title's colour cycles and logo
 
@@ -273,6 +309,10 @@ int main(int argc, char *argv[]) {
 #endif
     timer_set(&timerFlash, 25, TICKRATE * 8);
 
+#ifdef RENDER
+    action = loader_action;         // first, on a fresh screen, as in the game
+    run_idle("loader", 300);        // then the title
+#endif
     // A long game from the real start room, wandering between rooms.
     play_room("start", THEBATHROOM, 1234u, frames * 10);
 

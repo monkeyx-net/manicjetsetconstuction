@@ -33,7 +33,7 @@ WEBOBJS = $(patsubst $(O)/%,$(WO)/%,$(OBJS))
 ENGINE     = ../../engine
 ENGINE_LIB = $(ENGINE)/$(O)/libengine.a
 ENGINE_WEB = $(ENGINE)/$(WO)/libengine.a
-CFLAGS    += -I$(ENGINE)
+override CFLAGS += -I$(ENGINE)
 WEBCFLAGS += -I$(ENGINE)
 
 all:	dir $(OBJS) engine

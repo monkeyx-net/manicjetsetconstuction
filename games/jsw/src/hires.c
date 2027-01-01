@@ -118,7 +118,7 @@ static void load_big_font() {
 
     if (!check) return;
     TTF_CloseFont(check);
-    bigFont = text_open(path, 16, TEXT_SHARP);
+    bigFont = text_open(path, 16, TEXT_PIXEL);
     for (s[0] = ' '; bigFont && s[0] < 0x7f; s[0]++) {
         if (text_width(bigFont, s) != 8) {
             asset_problem("%s: U+%04X must be 8 pixels wide at size 16", path, s[0]);
@@ -135,7 +135,7 @@ static void load_small_font() {
     static const char *path = "gfx/fonts/JetSetWilly-Small.ttf";
     char        s[2] = {0};
 
-    smallFont = text_open(path, 8, TEXT_SHARP);
+    smallFont = text_open(path, 8, TEXT_PIXEL);
     for (s[0] = ' '; smallFont && s[0] < 0x7f; s[0]++) {
         if (text_width(smallFont, s) != video_text_width(s)) {
             asset_problem("%s: U+%04X must be %d pixels wide at size 8", path, s[0], video_text_width(s));

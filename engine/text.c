@@ -40,7 +40,8 @@ FONT *text_open(const char *path, int size, int style) {
         SDL_free(font);
         return NULL;
     }
-    if (style == TEXT_SHARP) TTF_SetFontHinting(font->ttf, TTF_HINTING_NONE);   // a pixel font as drawn
+    if (style == TEXT_SHARP) TTF_SetFontHinting(font->ttf, TTF_HINTING_NORMAL);
+    if (style == TEXT_PIXEL) TTF_SetFontHinting(font->ttf, TTF_HINTING_NONE);
     return font;
 }
 
@@ -85,8 +86,8 @@ static ENTRY *find(FONT *font, const char *text) {
     }
     if (e->font) drop(e);
 
-    s = font->style == TEXT_SHARP ? TTF_RenderUTF8_Solid(font->ttf, text, white)
-                                  : TTF_RenderUTF8_Blended(font->ttf, text, white);
+    s = font->style == TEXT_SMOOTH ? TTF_RenderUTF8_Blended(font->ttf, text, white)
+                                   : TTF_RenderUTF8_Solid(font->ttf, text, white);
     if (!s) return NULL;
     argb = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ARGB8888, 0);    // the key colour becomes clear
     SDL_FreeSurface(s);

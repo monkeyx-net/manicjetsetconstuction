@@ -20,34 +20,34 @@ extern int game_config_show_fps;
 void game_config_save(void);
 void game_config_load(void);
 
-int savestate_exists(int slot);
-void savestate_delete(int slot);
-int savestate_get_info(int slot, SAVE_INFO *info);
-
-void savestate_save(int slot);
-int  savestate_load(int slot);
-
-// Shared by the save-state and replay file formats.
-#define MINER_SAVE_FIELDS 10
-#define NPC_SAVE_FIELDS   9
-
-void save_write_list(FILE *f, const int *v, int n);
-void save_write_key_list(FILE *f, const char *key, const int *v, int n);
-int  save_parse_list(char *s, int *out, int max);
-void miner_save_to_ints(const MINER_SAVE *m, int out[MINER_SAVE_FIELDS]);
-void miner_save_from_ints(MINER_SAVE *m, const int in[MINER_SAVE_FIELDS]);
-void npc_save_to_ints(const NPC_SAVE *n, int out[NPC_SAVE_FIELDS]);
-void npc_save_from_ints(NPC_SAVE *n, const int in[NPC_SAVE_FIELDS]);
-
-int  savestate_has_pending_restore(void);
-void savestate_apply_pending_restore(void);
 // The game timer, tick count and conveyor phase, as game_get_timing and level_conveyor_phase give them
 typedef struct {
     int timer_acc, ticks, convey_phase;
 } TIMING_SAVE;
 
-void savestate_get_timing(TIMING_SAVE *t);
-void savestate_set_pending(LEVEL_SAVE *ld, MINER_SAVE *md, NPC_SAVE rd[8], PORTAL_SAVE *pd, int air, int kong,
-                           const TIMING_SAVE *timing);
+// Everything that changes during a game, as save states and replays store it.
+typedef struct {
+    int         level, lives, air, kong_fallen, score;
+    TIMING_SAVE timing;
+    LEVEL_SAVE  tiles;
+    MINER_SAVE  miner;
+    PORTAL_SAVE portal;
+    NPC_SAVE    npc[8];
+} SNAPSHOT;
+
+void savestate_capture(SNAPSHOT *);
+void savestate_write(FILE *, const SNAPSHOT *);
+int  savestate_read(FILE *, SNAPSHOT *);
+void savestate_start(const SNAPSHOT *);
+
+int  savestate_exists(int slot);
+void savestate_delete(int slot);
+int  savestate_get_info(int slot, SAVE_INFO *info);
+
+void savestate_save(int slot);
+int  savestate_load(int slot);
+
+int  savestate_has_pending_restore(void);
+void savestate_apply_pending_restore(void);
 
 #endif

@@ -2,7 +2,6 @@
 
 #include "misc.h"
 #include "audio.h"
-#include "video.h"
 
 #include "game.h"
 #include "savestate.h"
@@ -53,7 +52,6 @@ static void do_draw_clock() {
         text[4] = (gameScoreClock[1] / 10) + '0';
     }
 
-    video_write_large(WIDTH - 60, STATUS, text);
     memcpy(clockText, text, sizeof clockText);
 
     do_clock_update = do_nothing;
@@ -67,27 +65,16 @@ static void draw_items() {
         text[4] = (gameScoreItems / 10) + '0';
     }
 
-    video_write_large(6 * 8 + 4, STATUS, text);
     memcpy(itemsText, text, sizeof itemsText);
 }
 
 static void draw_lives() {
-    int l;
-
-    for (l = 0; l < gameLives; l++) {
-        miner_draw_seq_sprite(LIVES + l * 16, 0x0, lifeInk[l]);
-    }
     livesDrawn = gameLives;
     livesFrame = miner_seq_frame();
 }
 
 // Rubs out the life figure Willy has just lost.
 void game_erase_life() {
-    int row;
-
-    for (row = 0; row < 16; row++) {
-        video_pixel_fill(LIVES + gameLives * 16 + row * WIDTH, 16);
-    }
     livesDrawn = gameLives;
 }
 
@@ -99,10 +86,6 @@ int game_get_lives_render(int *frame, const u8 **ink) {
 }
 
 void game_draw_status() {
-    video_pixel_paper_fill(128 * WIDTH, 64 * WIDTH, 0x0);
-    video_pixel_ink_fill(129 * WIDTH, 8 * WIDTH, 0x6);
-
-    video_write_large(4, STATUS, itemsTitle);
     draw_items();
 
     do_draw_clock();
@@ -188,18 +171,17 @@ void game_show_saved(int slot) {
     } else {
         memcpy(text + 4, "Cannot save   ", 15);
     }
-    video_write(SAVED_POS, text);
     memcpy(savedText, text, sizeof savedText);
     savedTimer = 2 * TICKRATE;
 }
 
-// The status bar below the playfield, as the low-res screen shows it. The life figures
+// The status bar below the playfield, as last written. The life figures
 // are hires.c's.
 void game_render_status() {
     const char *name = level_drawn_name();
 
     hires_fill(0, 128, WIDTH, 64, 0x0);
-    hires_write((WIDTH - video_text_width((char *)name)) / 2, 16 * 8 + 1, 0x0, 0x6, name);
+    hires_write((WIDTH - hires_text_width(name)) / 2, 16 * 8 + 1, 0x0, 0x6, name);
     if (savedTimer > 0) {
         hires_write(SAVED_POS % WIDTH, SAVED_POS / WIDTH, 0x0, 0x7, savedText);
     }
@@ -288,7 +270,6 @@ void game_got_item() {
 static void do_pause_drawer() {
     if (gamePaused == 16 * 5) {
         level_set_border();
-        video_cycle_colours();
         pauseCycles++;
     }
 }
@@ -309,12 +290,8 @@ static void do_game_drawer() {
         draw_lives();
     }
 
-    if (savedTimer > 0 && --savedTimer == 0) {
-        int row;
-
-        for (row = 0; row < 8; row++) {
-            video_pixel_fill(SAVED_POS + row * WIDTH, WIDTH - 136);
-        }
+    if (savedTimer > 0) {
+        savedTimer--;
     }
 
     if (gameFrame == 0) {
@@ -389,7 +366,6 @@ static void demo_room() {
 }
 
 void game_demo_action() {
-    video_pixel_fill(128 * WIDTH, 64 * WIDTH);
     game_reset();
     game_draw_status();
     itemCount = level_item_count();

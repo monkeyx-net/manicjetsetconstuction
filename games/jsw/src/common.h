@@ -27,7 +27,6 @@ int system_is_key(int);
 int system_is_joy_left(void);
 int system_is_joy_right(void);
 int system_is_joy_fire(void);
-void system_set_pixel(int, int);
 
 void loader_action(void);
 void title_action(void);

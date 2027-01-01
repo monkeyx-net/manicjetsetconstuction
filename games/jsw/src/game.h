@@ -1,7 +1,6 @@
 #ifndef GAME_H
 #define GAME_H
 
-#define LIVES           (18 * 8 + 4) * WIDTH + 4
 #define STATUS          (21 * 8 + 4)
 
 #define ROOMS           60
@@ -167,7 +166,6 @@ void miner_save(void);
 void miner_restore(void);
 void miner_set_seq(int, int);
 void miner_inc_seq(void);
-void miner_draw_seq_sprite(int, u8, u8);
 int miner_seq_frame(void);
 void miner_set_sprite(const u16 [16][16]);
 void miner_set_start(int, int, int);
@@ -176,7 +174,7 @@ int miner_start_room(void);
 typedef struct {
     int     x, y;           // top-left pixel where Willy was last drawn
     int     frame;          // 0-15 in willy_sprite
-    int     split;          // row y has colour attr[y >> split]: see video_draw_miner
+    int     split;          // row y has colour willyAttr[y >> split] (hires.c)
 } MINER_RENDER;
 
 void miner_get_render_data(MINER_RENDER *);

@@ -4,7 +4,6 @@
 
 #include "misc.h"
 #include "audio.h"
-#include "video.h"
 #include "savestate.h"
 #include "record.h"
 #include "display.h"
@@ -139,7 +138,6 @@ void savestate_start(const SNAPSHOT *s) {
 
 // Starts a game from a snapshot, as the title's start does from the beginning.
 void savestate_play(const SNAPSHOT *s) {
-    video_pixel_fill(0, WIDTH * HEIGHT);
     game_reset();
     savestate_start(s);
     game_draw_status();

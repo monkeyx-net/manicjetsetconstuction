@@ -12,10 +12,9 @@
 #include "indexed.h"
 
 // The screen at 512×384, drawn on the canvas every frame from the pictures in gfx/sprites/
-// and the fonts, using the game state as last drawn on the low-res screen. The low-res
-// screen is still drawn, but not shown: its pixels are what collisions and the rope test.
-// This draws the playfield and the status bar; the loader, the title's text and the menus
-// draw themselves (loader_render and the like) with hires_fill and hires_write.
+// and the fonts, using the game state as last drawn (collisions use video.c's pixels, which
+// are not shown). This draws the playfield and the status bar; the loader, the title's text
+// and the menus draw themselves (loader_render and the like) with hires_fill and hires_write.
 
 #define PLAY_W      512
 #define PLAY_H      256
@@ -36,7 +35,7 @@ static int          titleLogoInk = -2, titleShift = -1;     // what the indexed 
 // The colour cycles of the title and the pause move every colour on screen on by this.
 static int          shift;
 
-// video_draw_miner's colours for Willy by row: see MINER_RENDER.split
+// Willy's colours by row: see MINER_RENDER.split
 static const u8     willyAttr[4] = {0x8, 0x8, 0x8, 0x1};
 
 static SDL_Color colour(int idx) {
@@ -108,17 +107,26 @@ static void index_title() {
     SDL_FreeSurface(logo);
 }
 
-// The fonts are opened at the size video_init reads them (so the same pixels: a larger
-// size can move a glyph a pixel), and drawn at twice the size.
-// The large font: every glyph 8 pixels wide at size 16.
+// A pixel font opened at the size its pixels were drawn for (see tools/gen_fonts.py: a
+// larger size can move a glyph a pixel), to be drawn at twice the size. NULL if it is
+// missing or not `height` pixels tall.
+static FONT *open_font(const char *path, int height) {
+    FONT *font = text_open(path, height, TEXT_PIXEL);
+
+    if (font && text_height(font) != height) {
+        asset_problem("%s must be %d pixels tall at size %d", path, height, height);
+        text_close(font);
+        return NULL;
+    }
+    return font;
+}
+
+// The large font: every glyph 8 pixels wide.
 static void load_big_font() {
     static const char *path = "gfx/fonts/JetSetWilly-Large.ttf";
-    TTF_Font    *check = video_open_font(path, 16);     // checks its height
     char        s[2] = {0};
 
-    if (!check) return;
-    TTF_CloseFont(check);
-    bigFont = text_open(path, 16, TEXT_PIXEL);
+    bigFont = open_font(path, 16);
     for (s[0] = ' '; bigFont && s[0] < 0x7f; s[0]++) {
         if (text_width(bigFont, s) != 8) {
             asset_problem("%s: U+%04X must be 8 pixels wide at size 16", path, s[0]);
@@ -130,18 +138,9 @@ static void load_big_font() {
     }
 }
 
-// The small font: every glyph as wide at size 8 as video_write draws it.
+// The small font: glyphs of their own widths.
 static void load_small_font() {
-    static const char *path = "gfx/fonts/JetSetWilly-Small.ttf";
-    char        s[2] = {0};
-
-    smallFont = text_open(path, 8, TEXT_PIXEL);
-    for (s[0] = ' '; smallFont && s[0] < 0x7f; s[0]++) {
-        if (text_width(smallFont, s) != video_text_width(s)) {
-            asset_problem("%s: U+%04X must be %d pixels wide at size 8", path, s[0], video_text_width(s));
-            break;
-        }
-    }
+    smallFont = open_font("gfx/fonts/JetSetWilly-Small.ttf", 8);
 }
 
 void hires_init(void) {
@@ -195,7 +194,7 @@ void hires_quit(void) {
     titleReady = 0;
 }
 
-// Text at low-res pixel (x, y) in paper and ink, with the colour codes video_write reads
+// Text at low-res pixel (x, y) in paper and ink, with the game's colour codes
 // (1: paper, 2: ink), drawn at twice the size: each character's cell in paper, then its
 // pixels in ink. The large font's characters are 8 by 16; the small font's are 8 tall, as
 // wide as the font has them. Byte 0x7f is the copyright sign.
@@ -235,6 +234,11 @@ void hires_write(int x, int y, int paper, int ink, const char *text) {
 
 void hires_write_large(int x, int y, int paper, int ink, const char *text) {
     if (bigFont) write_text(bigFont, 1, x, y, paper, ink, text);
+}
+
+// The width of small-font text in low-res pixels.
+int hires_text_width(const char *text) {
+    return smallFont ? text_width(smallFont, text) : 0;
 }
 
 void hires_fill(int x, int y, int w, int h, int paper) {

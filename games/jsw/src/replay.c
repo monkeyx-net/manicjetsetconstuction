@@ -1,7 +1,6 @@
 #include <stdio.h>
 
 #include "misc.h"
-#include "video.h"
 #include "game.h"
 #include "savestate.h"
 #include "replay.h"
@@ -140,18 +139,11 @@ int replay_is_key(int key) {
 void replay_draw_osd() {
     if (replayMode == REPLAY_RECORDING) {
         osdText = videoFlash ? "\x1\x0\x2\x2" "REC   " : "\x1\x0\x2\x0" "REC   ";
-        video_write(OSD_POS, osdText);
         osdShown = 1;
     } else if (replayMode == REPLAY_PLAYING) {
         osdText = "\x1\x0\x2\x4" "REPLAY";
-        video_write(OSD_POS, osdText);
         osdShown = 1;
-    } else if (osdShown) {
-        int row;
-
-        for (row = 0; row < 8; row++) {
-            video_pixel_fill(OSD_POS + row * WIDTH, WIDTH - 216);
-        }
+    } else {
         osdShown = 0;
     }
 }

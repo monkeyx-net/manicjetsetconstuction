@@ -38,7 +38,7 @@ static void do_rope_drawer() {
     x = ropeX * 8;
     y = 0;
 
-    video_draw_rope_seg(x, ropeInk);
+    video_draw_rope_seg(x);
     ropeSeg[0] = x;
 
     if (ropePos == 0) {
@@ -76,7 +76,7 @@ static void do_rope_drawer() {
             minerWilly.align = YALIGN(y);
         }
 
-        video_draw_rope_seg(pos, ropeInk);
+        video_draw_rope_seg(pos);
         ropeSeg[seg] = pos;
     }
 

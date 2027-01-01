@@ -31,14 +31,12 @@ EVENT           drawer = do_nothing;
 int             gameInput = KEY_NONE;
 int             videoFlash = 0;
 
-static u8       screen[WIDTH * HEIGHT];
 static int      keys;
 static TIMER    timerFlash;
 
 void do_nothing(void) {}
 void do_quit(void) {}
 
-void system_set_pixel(int point, int index) { screen[point] = (u8)index; }
 void system_border(int index) { (void)index; }
 // as main.c does: a replay's keys while it plays
 int  system_is_key(int key) { return replayMode == REPLAY_PLAYING ? replay_is_key(key) : (keys >> key) & 1; }
@@ -174,7 +172,6 @@ static int round_trip(int room) {
 
     // as the sim starts a room
     replay_stop();
-    video_pixel_fill(128 * WIDTH, 64 * WIDTH);
     game_reset();
     game_draw_status();
     gameLevel = room;
@@ -280,7 +277,6 @@ int main(void) {
     enter_scratch_dir();
 
     TTF_Init();
-    video_init();
     if (asset_problems()[0] != '\0') {
         fprintf(stderr, "roundtrip: %s", asset_problems());
         return 1;

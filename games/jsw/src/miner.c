@@ -107,10 +107,6 @@ int miner_seq_frame() {
     return minerSequence[minerSeqIndex];
 }
 
-void miner_draw_seq_sprite(int pos, u8 paper, u8 ink) {
-    video_draw_sprite(pos, minerSprite[minerSequence[minerSeqIndex]], paper, ink);
-}
-
 void miner_restore() {
     minerWilly.x = minerStore.x;
     minerWilly.y = minerStore.y;
@@ -428,7 +424,7 @@ void miner_drawer() {
     minerRender.frame = (int)(minerFrame - minerSprite) + ((minerWilly.dir << 2) | minerWilly.frame);
     minerRender.split = minerAttrSplit;
 
-    if (video_draw_miner(((minerWilly.y + offset) << 8) | minerWilly.x, minerFrame[(minerWilly.dir << 2) | minerWilly.frame], minerAttrSplit)) {
+    if (video_draw_miner(((minerWilly.y + offset) << 8) | minerWilly.x, minerFrame[(minerWilly.dir << 2) | minerWilly.frame])) {
         action = die_action;
         return;
     }

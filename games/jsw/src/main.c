@@ -10,7 +10,6 @@
 #include <time.h>
 
 #include "misc.h"
-#include "video.h"
 #include "audio.h"
 #include "gamedata.h"
 #include "hires.h"
@@ -21,9 +20,6 @@
 #include "loop.h"
 #include "display.h"
 
-static SDL_Renderer         *sdlRenderer;
-static SDL_Texture          *sdlTexture;
-static SDL_Surface          *sdlSurface;
 
 const COLOUR                *sysBorder = &videoColour[0];
 
@@ -52,17 +48,6 @@ void do_quit() {
     gameRunning = 0;
     drawer = do_nothing;
     ticker = do_nothing;
-}
-
-void system_set_pixel(int point, int index) {
-    Uint8   *pixel = (Uint8 *)sdlSurface->pixels;
-
-    pixel += (point / WIDTH) * sdlSurface->pitch;
-    pixel += (point & 255) * sdlSurface->format->BytesPerPixel;
-
-    *pixel++ = videoColour[index].b;
-    *pixel++ = videoColour[index].g;
-    *pixel++ = videoColour[index].r;
 }
 
 int system_is_joy_left() {
@@ -167,8 +152,6 @@ static void main_loop_iteration() {
         screenshotFrames -= frame;
     }
 
-    SDL_LockTextureToSurface(sdlTexture, NULL, &sdlSurface);
-
     while (frame--) {
         audio_update();
         action();
@@ -186,8 +169,6 @@ static void main_loop_iteration() {
 
         videoFlash ^= timer_update(&timerFlash);
     }
-
-    SDL_UnlockTexture(sdlTexture);
 
     display_begin();
     hires_render();
@@ -282,13 +263,9 @@ int main(int argc, char *argv[]) {
         SDL_Log("Cannot open a window: %s", SDL_GetError());
         return 1;
     }
-    sdlRenderer = display_renderer();
-    sdlTexture = SDL_CreateTexture(sdlRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, WIDTH, HEIGHT);
-
     SDL_ShowCursor(SDL_DISABLE);
 
     TTF_Init();
-    video_init();
     audio_init();
     IMG_Init(IMG_INIT_PNG);
     hires_init();
@@ -322,7 +299,6 @@ int main(int argc, char *argv[]) {
     TTF_Quit();
     input_quit();
 
-    SDL_DestroyTexture(sdlTexture);
     display_close();
 
     SDL_Quit();

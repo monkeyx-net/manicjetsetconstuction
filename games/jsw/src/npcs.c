@@ -272,11 +272,11 @@ void npcs_ticker() {
 }
 
 static void do_draw_npc() {
-    video_draw_npc(curNpc->pos, curNpc->gfx + (curNpc->fIndex & curNpc->fMask) * 16, curNpc->ink);
+    video_draw_npc(curNpc->pos, curNpc->gfx + (curNpc->fIndex & curNpc->fMask) * 16);
 }
 
 static void do_draw_toilet() {
-    video_draw_sprite(curNpc->pos, curNpc->gfx + (curNpc->fIndex & curNpc->fMask) * 16, 0x0, 0x7);
+    video_draw_sprite(curNpc->pos, curNpc->gfx + (curNpc->fIndex & curNpc->fMask) * 16);
 }
 
 static void do_draw_arrow() {

@@ -38,7 +38,6 @@ EVENT           drawer = do_nothing;
 int             gameInput = KEY_NONE;
 int             videoFlash = 0;
 
-static u8       screen[WIDTH * HEIGHT];
 static int      keys;
 static int      border;
 static TIMER    timerFlash;
@@ -46,7 +45,6 @@ static TIMER    timerFlash;
 void do_nothing(void) {}
 void do_quit(void) {}
 
-void system_set_pixel(int point, int index) { screen[point] = (u8)index; }
 void system_border(int index) { border = index; }
 int  system_is_key(int key) { return (keys >> key) & 1; }
 int  system_is_joy_left(void) { return 0; }
@@ -135,7 +133,6 @@ static void play_room(const char *run, int room, unsigned seed, int frames) {
 
     rng = seed;
 
-    video_pixel_fill(128 * WIDTH, 64 * WIDTH);
     game_reset();
     game_draw_status();
     gameLevel = room;
@@ -279,7 +276,6 @@ int main(int argc, char *argv[]) {
     }
 #endif
     TTF_Init();
-    video_init();
 #ifdef RENDER
     hires_init();
 #endif

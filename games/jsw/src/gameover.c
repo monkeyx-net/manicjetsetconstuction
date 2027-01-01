@@ -1,5 +1,4 @@
 #include "common.h"
-#include "video.h"
 #include "audio.h"
 #include "game.h"
 
@@ -31,7 +30,6 @@ static void gameover_ticker() {
 
 static void gameover_init() {
     system_border(0x0);
-    video_pixel_fill(0, 128 * WIDTH);
     bootTicks = 0;
 
     audio_play(MUS_STOP);

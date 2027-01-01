@@ -1,7 +1,6 @@
 #include <stdio.h>
 
 #include "common.h"
-#include "video.h"
 #include "audio.h"
 #include "game.h"
 #include "savestate.h"
@@ -24,8 +23,6 @@ static int      tickerX, tickerPaper, tickerInk;    // the ticker as last writte
 static char     *tickerText;
 
 static void game_start() {
-    video_pixel_fill(128 * WIDTH, 64 * WIDTH);
-
     game_reset();
     game_draw_status();
 
@@ -72,13 +69,12 @@ static void do_title_drawer() {
         return;
     }
 
+    // each cycle moves every colour on 3; the border takes the top-left pixel's, black at first
     if (colourCycle == 1) {
-        system_border(video_cycle_colours());
         titleCycles++;
+        system_border(3 * titleCycles & 0xf);
     }
 
-    video_write_large(0, 0, "\x1\x1\x2\x7");
-    video_write_large(-(textFrame & 6), 19 * 8, textTicker + textPos);
     tickerX = -(textFrame & 6);
     tickerText = textTicker + textPos;
     tickerPaper = 0x1;
@@ -90,7 +86,7 @@ static void do_title_drawer() {
 void title_render_text() {
     hires_shift(3 * titleCycles);
     hires_fill(0, 128, WIDTH, 64, 0x0);
-    hires_write((WIDTH - video_text_width(TITLE_KEYS)) / 2, 176, 0x0, 0x5, TITLE_KEYS);
+    hires_write((WIDTH - hires_text_width(TITLE_KEYS)) / 2, 176, 0x0, 0x5, TITLE_KEYS);
     hires_shift(0);
     hires_write_large(tickerX, 19 * 8, tickerPaper, tickerInk, tickerText);
 }
@@ -107,13 +103,6 @@ int title_get_render(int *ink, int *cycles) {
 static int      optionLives, optionSlowMusic, optionSel, optionCount;  // lines: lives, music, then replay if there is one
 static int      optionDamaged;      // "damaged" is written over the replay's "play"
 
-// Writes text in the large font at a column and row of cells, in paper and ink. The colour
-// codes are written on their own: paper 0 would end a formatted string.
-static void write_large(int col, int row, char *codes, char *text) {
-    video_write_large(col * 8, row * 8, codes);
-    video_write_large(col * 8, row * 8, text);
-}
-
 // The time `minutes` after 7:00am, as the game clock shows it.
 static void format_time(char *text, int size, int minutes) {
     int hour = (7 * 60 + minutes) / 60 % 24;
@@ -121,20 +110,9 @@ static void format_time(char *text, int size, int minutes) {
     snprintf(text, size, "%d:%02d%s", hour % 12 ? hour % 12 : 12, minutes % 60, hour < 12 ? "am" : "pm");
 }
 
+// An option has changed: the lines are drawn afresh, without "damaged".
 static void draw_options() {
-    char text[32];
-
     optionDamaged = 0;
-    video_pixel_fill(48 * WIDTH, 48 * WIDTH);
-    write_large(5, 6, optionSel == 0 ? "\x1\x0\x2\x6" : "\x1\x0\x2\x5", "Lives");
-    snprintf(text, sizeof text, "< %d >", optionLives);
-    write_large(12, 6, "\x1\x0\x2\x7", text);
-    write_large(5, 8, optionSel == 1 ? "\x1\x0\x2\x6" : "\x1\x0\x2\x5", "Music");
-    write_large(12, 8, "\x1\x0\x2\x7", optionSlowMusic ? "< slows >" : "< steady >");
-    if (optionCount > 2) {
-        write_large(5, 10, optionSel == 2 ? "\x1\x0\x2\x6" : "\x1\x0\x2\x5", "Replay");
-        write_large(12, 10, "\x1\x0\x2\x7", "play");
-    }
 }
 
 static void do_options_responder() {
@@ -152,7 +130,6 @@ static void do_options_responder() {
         draw_options();
     } else if (gameInput == KEY_ENTER && optionSel == 2) {
         if (!replay_start_playback()) {
-            write_large(12, 10, "\x1\x0\x2\x2", "damaged");
             optionDamaged = 1;
         }
     } else if (gameInput == KEY_DELETE && optionSel == 2) {
@@ -184,22 +161,8 @@ static void format_bests(char *items, char *done, int size) {
 }
 
 static void do_options_init() {
-    char items[32], done[32];
-
     system_border(0x0);
-    video_pixel_fill(0, WIDTH * HEIGHT);
-    write_large(12, 1, "\x1\x0\x2\x5", "Options");
-
     draw_options();
-
-    format_bests(items, done, sizeof items);
-    write_large(5, 13, "\x1\x0\x2\x4", "Best");
-    write_large(12, 13, "\x1\x0\x2\x7", items);
-    write_large(5, 16, "\x1\x0\x2\x4", "Done");
-    write_large(12, 16, "\x1\x0\x2\x7", done);
-
-    video_write(168 * WIDTH + 8, "\x1\x0\x2\x3" OPTIONS_HELP1);
-    video_write(177 * WIDTH + 8, "\x1\x0\x2\x3" OPTIONS_HELP2);
 
     audio_play(MUS_STOP);
     ticker = do_nothing;
@@ -252,25 +215,17 @@ static char     slotText[NUM_SLOTS][2][80];     // each slot's lines as last wri
 
 static void draw_slots() {
     SAVE_INFO   info;
-    char        text[80], time[16];
+    char        time[16];
     int         slot;
 
-    video_pixel_fill(40 * WIDTH, 120 * WIDTH);
     for (slot = 1; slot <= NUM_SLOTS; slot++) {
-        int  row = 40 + (slot - 1) * 24;
-        char *ink = slot == loadSlot ? "\x1\x0\x2\x6" : "\x1\x0\x2\x7";
-
-        video_write(row * WIDTH + 16, ink);
         if (savestate_get_info(slot, &info)) {
-            snprintf(slotText[slot - 1][0], sizeof text, "%d   %s", slot, level_get_name(info.room));
-            video_write(row * WIDTH + 16, slotText[slot - 1][0]);
+            snprintf(slotText[slot - 1][0], sizeof slotText[0][0], "%d   %s", slot, level_get_name(info.room));
             format_time(time, sizeof time, ((info.clock[1] % 12 + (info.clock[2] ? 12 : 0)) - 7) * 60 + info.clock[0]);
-            snprintf(slotText[slot - 1][1], sizeof text, "%d items   %s", info.items, time);
-            video_write((row + 9) * WIDTH + 32, slotText[slot - 1][1]);
+            snprintf(slotText[slot - 1][1], sizeof slotText[0][0], "%d items   %s", info.items, time);
         } else {
-            snprintf(slotText[slot - 1][0], sizeof text, "%d   %s", slot, savestate_exists(slot) ? "(damaged)" : "empty");
+            snprintf(slotText[slot - 1][0], sizeof slotText[0][0], "%d   %s", slot, savestate_exists(slot) ? "(damaged)" : "empty");
             slotText[slot - 1][1][0] = '\0';
-            video_write(row * WIDTH + 16, slotText[slot - 1][0]);
         }
     }
 }
@@ -320,10 +275,7 @@ int load_render() {
 
 static void do_load_init() {
     system_border(0x0);
-    video_pixel_fill(0, WIDTH * HEIGHT);
-    write_large(10, 1, "\x1\x0\x2\x5", "Load game");
     draw_slots();
-    video_write(176 * WIDTH + 8, "\x1\x0\x2\x3" LOAD_HELP);
 
     audio_play(MUS_STOP);
     ticker = do_nothing;
@@ -352,15 +304,11 @@ static void do_title_responder() {
 
 static void do_title_init() {
     system_border(0x0);
-    video_pixel_fill(0, WIDTH * HEIGHT);
 
-    video_write_large(0, 0, "\x1\x0\x2\x4");
-    video_write_large(0, 19 * 8, textTicker);
     tickerX = 0;
     tickerText = textTicker;
     tickerPaper = 0x0;
     tickerInk = 0x4;
-    video_write(176 * WIDTH + (WIDTH - video_text_width(TITLE_KEYS)) / 2, "\x1\x0\x2\x5" TITLE_KEYS);
 
     textPos = 0;
     textFrame = -1;

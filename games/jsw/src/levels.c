@@ -94,7 +94,7 @@ void level_restore_items() {
 }
 
 static void do_tile() {
-    video_draw_tile(curCell, curTile->gfx, curTile->paper[2], curTile->ink[2]);
+    video_draw_tile(curCell, curTile->gfx);
     curTile->drawn = curTile->slot;
 }
 
@@ -266,9 +266,6 @@ void level_init() {
     conveyRotate[0] = level->gfx[2] + dir;
     conveyRotate[1] = level->gfx[2] + 2 - dir;
 
-    video_pixel_fill(129 * WIDTH, 8 * WIDTH);
-    video_write(0, "\x1\x0\x2\x6");
-    video_write((16 * 8 + 1) * WIDTH + (WIDTH - video_text_width(level->title)) / 2, level->title);
     nameDrawn = level->title;
 }
 
